@@ -9,3 +9,4 @@ Tela local (Node, sem dependências) que pede anúncios estáticos ao Claude Cod
 - `publico/app.js`: quadro (árvore, arrastar, zoom) e editor (ajustes por formato: `ajustes["feed:0"]`, `ajustes["stories:0"]`).
 - Ligar para testar sem mexer no quadro real: `FABRICA_DADOS=<pasta temporária> FABRICA_PORTA=4318 node servidor.mjs`.
 - Regras de marca e boas práticas vêm da skill `estaticos-front` do Lucas; ao mudar uma, conferir a outra.
+- Atualização: a tela confere o GitHub ao abrir e pergunta se quer atualizar; a lista mostra o título dos commits. Escrever o título do commit em linguagem de uso, para o Vini entender ("Modo escuro na tela", não "refatora app.css").
