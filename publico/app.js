@@ -552,9 +552,60 @@ $("#edCopiar").onclick = async () => {
 };
 $("#edBaixar").onclick = (e) => baixar(ed.no, e.currentTarget);
 
+// ---------------------------------------------------------------- contexto do Front
+
+let ctx = { texto: "", atualizado: null, montando: false, erro: null };
+let tCtx;
+
+async function lerContexto() {
+  try { ctx = await (await fetch("/api/contexto")).json(); } catch {}
+  const st = $("#ctxStatus");
+  st.classList.toggle("alerta", !!ctx.erro || (!ctx.texto && !ctx.montando));
+  if (ctx.montando) st.textContent = "o Claude está montando… (uns minutos)";
+  else if (ctx.erro) st.textContent = ctx.erro;
+  else if (ctx.texto) st.textContent = `atualizado em ${new Date(ctx.atualizado).toLocaleDateString("pt-BR")}`;
+  else st.textContent = "ainda não montado";
+  $("#ctxAtualizar").disabled = ctx.montando;
+  $("#ctxMsg").textContent = ctx.montando ? "Montando… pode fechar esta janela." : "";
+  clearTimeout(tCtx);
+  if (ctx.montando) tCtx = setTimeout(async () => {
+    const tinha = ctx.montando;
+    await lerContexto();
+    if (tinha && !ctx.montando && !ctx.erro) {
+      avisar("Contexto do Front pronto.");
+      if (!$("#ctxModal").hidden) $("#ctxTexto").value = ctx.texto;
+    }
+  }, 4000);
+}
+
+async function atualizarContexto() {
+  await fetch("/api/contexto/atualizar", { method: "POST" });
+  await lerContexto();
+}
+
+$("#ctxVer").onclick = () => {
+  $("#ctxTexto").value = ctx.texto || "";
+  $("#ctxTexto").placeholder = ctx.montando ? "O Claude está montando o contexto…" : "Ainda vazio. Clique em “Atualizar com o Claude” ou escreva aqui.";
+  $("#ctxModal").hidden = false;
+};
+$("#ctxFechar").onclick = () => ($("#ctxModal").hidden = true);
+$("#ctxSalvar").onclick = async () => {
+  await fetch("/api/contexto", { method: "PUT", body: JSON.stringify({ texto: $("#ctxTexto").value }) });
+  $("#ctxModal").hidden = true;
+  await lerContexto();
+  avisar("Contexto salvo.");
+};
+$("#ctxAtualizar").onclick = () => {
+  if (ctx.texto && !confirm("O Claude vai montar o contexto de novo e substituir o texto atual. Continuar?")) return;
+  atualizarContexto();
+};
+
 // ---------------------------------------------------------------- início
 
 (async () => {
+  await lerContexto();
+  if (!ctx.texto && !ctx.montando && !ctx.erro) atualizarContexto(); // primeiro uso: monta sozinho
+
   try {
     const q = await (await fetch("/api/quadro")).json();
     quadro = { vista: { x: 40, y: 40, z: 0.8 }, ...q, nos: (q.nos || []).filter((n) => n.tipo === "pedido" || n.tipo === "criativo") };

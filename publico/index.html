@@ -20,6 +20,10 @@
   </header>
 
   <aside class="lateral">
+    <div class="ctx-linha">
+      <div><b>Contexto do Front</b><span id="ctxStatus">…</span></div>
+      <button id="ctxVer" class="btn-t">Ver e editar</button>
+    </div>
     <h2>Novo pedido</h2>
     <textarea id="prompt" rows="6" placeholder="Ex.: anúncios do treinamento Secretária Vendedora, falando da secretária que passa o preço seco e a paciente some."></textarea>
     <div class="rot">Estilos <small>opcional · sem marcar, o Claude escolhe</small></div>
@@ -65,6 +69,19 @@
         <button id="edCopiar" class="btn-t">Copiar legenda</button>
       </div>
       <button id="edBaixar" class="principal">Baixar PNG (feed e stories)</button>
+    </div>
+  </div>
+
+  <div id="ctxModal" class="ctx-modal" hidden>
+    <div class="ctx-caixa">
+      <div class="ctx-topo"><b>Contexto do Front</b><button id="ctxFechar" class="btn-t">Fechar</button></div>
+      <p class="ctx-ajuda">Tudo o que a fábrica sabe sobre a mentoria. Vai junto em todo pedido. Fica salvo só neste Mac. Pode editar à vontade ou colar coisas do Drive e do Notion.</p>
+      <textarea id="ctxTexto" spellcheck="false"></textarea>
+      <div class="ctx-acoes">
+        <button id="ctxAtualizar" class="btn-t">Atualizar com o Claude</button>
+        <span id="ctxMsg"></span>
+        <button id="ctxSalvar" class="principal">Salvar</button>
+      </div>
     </div>
   </div>
 

@@ -4,7 +4,7 @@
 
 import http from "node:http";
 import { spawn, execFile } from "node:child_process";
-import { readFile, writeFile, mkdir, mkdtemp, rm, rename, access } from "node:fs/promises";
+import { readFile, writeFile, mkdir, mkdtemp, rm, rename, access, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
 import path from "node:path";
@@ -88,9 +88,13 @@ Devolva exatamente 4 criativos.`;
 
 const limpar = (campos = {}) => Object.fromEntries(Object.entries(campos).filter(([k, v]) => !k.startsWith("foto") && typeof v === "string"));
 
-function chamarClaude(prompt) {
+async function chamarClaude(prompt) {
+  const ctx = await lerContexto();
+  const blocoCtx = ctx.texto
+    ? `\n\nCONTEXTO DO NUTRI NO FRONT (fonte de verdade sobre a mentoria: use os fatos daqui e não invente outros; o que estiver marcado [VALIDAR] não vai para a arte):\n<contexto>\n${ctx.texto}\n</contexto>`
+    : "";
   return new Promise((resolve, reject) => {
-    const args = ["-p", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--system-prompt", `${REGRAS}\n\nEstilos disponíveis:\n\n${catalogo()}\n\n${FORMATO}`];
+    const args = ["-p", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--system-prompt", `${REGRAS}${blocoCtx}\n\nEstilos disponíveis:\n\n${catalogo()}\n\n${FORMATO}`];
     if (MODELO_CLAUDE) args.push("--model", MODELO_CLAUDE);
     const p = spawn("claude", args, { cwd: tmpdir(), env: process.env });
     let out = "", err = "";
@@ -163,6 +167,68 @@ function paginaRender(token) {
 <style>html,body{margin:0;background:#0B0B0B}</style></head><body>${html}</body></html>`;
 }
 
+// ---------------------------------------------------------------- contexto do Front
+// Montado pelo Claude Code de quem usa (com as memórias e arquivos dele) e salvo só neste Mac.
+
+const CONTEXTO = path.join(DADOS, "contexto.md");
+let montando = null; // { inicio, erro }
+
+async function lerContexto() {
+  try {
+    const [texto, info] = await Promise.all([readFile(CONTEXTO, "utf8"), stat(CONTEXTO)]);
+    return { texto, atualizado: info.mtime.toISOString() };
+  } catch {
+    return { texto: "", atualizado: null };
+  }
+}
+async function salvarContexto(texto) {
+  await mkdir(DADOS, { recursive: true });
+  await writeFile(CONTEXTO, String(texto).trim() + "\n");
+}
+
+const PEDIDO_CONTEXTO = `Monte o CONTEXTO DO NUTRI NO FRONT, que vai ser usado por uma fábrica de anúncios estáticos para o Meta Ads.
+
+Use tudo o que você sabe: suas memórias, seus arquivos CLAUDE.md, as pastas deste Mac que forem do Front (procure por "Front", "Nutri no Front", "Lançamentos") e o site público nutrinofront.com.br. Só leia; não mude nada.
+
+Escreva em markdown, no máximo 900 palavras, com estas seções:
+1. O que é a mentoria (2 ou 3 frases) e para quem é (público, fase de carreira, dores).
+2. A transformação que a mentoria entrega, sem promessa de prazo ou de resultado.
+3. Método, pilares e o que a aluna recebe (encontros, aulas, materiais, comunidade).
+4. Produtos e treinamentos que podem ser anunciados (ex.: Secretária Vendedora, aulas gratuitas), uma linha cada.
+5. Os mentores (Filipe Testoni, Lucas Ribeiro, Vini Borges), uma linha cada.
+6. Provas e números que podem ir para anúncio, cada um com a fonte. Nada de número interno (faturamento, conversão, custo).
+7. Tom de voz: como o Front fala, palavras que usa e palavras que evita.
+8. Objeções mais comuns de quem pensa em entrar.
+
+Regras: não inclua preço, parcela, bônus nem condição de lançamento (mudam toda hora). O que não tiver certeza, marque [VALIDAR]. Nada de dado pessoal de aluno (nome, telefone, e-mail).
+Responda só com o markdown do contexto, sem comentário antes ou depois.`;
+
+function montarContexto() {
+  if (montando && !montando.erro) return;
+  montando = { inicio: Date.now(), erro: null };
+  const args = ["-p", "--output-format", "json", "--no-session-persistence",
+    "--allowedTools", "Read,Glob,Grep,WebFetch,WebSearch", "--disallowedTools", "Bash,Edit,Write,NotebookEdit"];
+  if (MODELO_CLAUDE) args.push("--model", MODELO_CLAUDE);
+  const p = spawn("claude", args, { cwd: homedir(), env: process.env });
+  let out = "";
+  const limite = setTimeout(() => p.kill(), 15 * 60 * 1000);
+  p.stdout.on("data", (d) => (out += d));
+  p.on("error", () => { clearTimeout(limite); montando.erro = "Não achei o Claude Code neste Mac."; });
+  p.on("close", async () => {
+    clearTimeout(limite);
+    try {
+      const r = JSON.parse(out);
+      const txt = String(r.result || "").trim();
+      if (r.is_error || !txt) throw new Error("vazio");
+      await salvarContexto(txt.replace(/^```(markdown|md)?\s*/i, "").replace(/```\s*$/, ""));
+      montando = null;
+    } catch {
+      montando = { ...montando, erro: "O Claude não conseguiu montar o contexto. Tente de novo." };
+    }
+  });
+  p.stdin.end(PEDIDO_CONTEXTO);
+}
+
 // ---------------------------------------------------------------- quadro
 
 async function lerQuadro() {
@@ -200,7 +266,10 @@ const servidor = http.createServer(async (req, res) => {
     if (url.pathname === "/api/modelos") return json(res, 200, MODELOS.map(({ id, nome, descricao, campos }) => ({ id, nome, descricao, campos })));
     if (url.pathname === "/api/quadro" && req.method === "GET") return json(res, 200, await lerQuadro());
     if (url.pathname === "/api/quadro" && req.method === "PUT") { await salvarQuadro(await corpo(req)); return json(res, 200, { ok: true }); }
-    if (url.pathname === "/api/novo-quadro" && req.method === "POST") { await arquivarQuadro(); return json(res, 200, { ok: true }); }
+    if (url.pathname === "/api/contexto" && req.method === "GET") return json(res, 200, { ...(await lerContexto()), montando: !!(montando && !montando.erro), erro: montando?.erro || null });
+    if (url.pathname === "/api/contexto" && req.method === "PUT") { await salvarContexto((await corpo(req)).texto || ""); return json(res, 200, { ok: true }); }
+    if (url.pathname === "/api/contexto/atualizar" && req.method === "POST") { montarContexto(); return json(res, 200, { ok: true }); }
+    if (url.pathname === "/api/novo-quadro"&& req.method === "POST") { await arquivarQuadro(); return json(res, 200, { ok: true }); }
     if (url.pathname === "/api/gerar" && req.method === "POST") {
       const b = await corpo(req);
       const lista = await chamarClaude(montarPedido(b));

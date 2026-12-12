@@ -7,6 +7,8 @@ Tela no navegador para criar anúncios estáticos do Front (feed 4:5 e stories 9
 3. Ao lado de cada um: **Editar** (texto, posição, tamanho), **Refazer** (troca só aquele), **+4** (mesma ideia, 4 criativos bem diferentes, saindo daquele como galhos) e **Baixar** (PNG de feed e de stories).
 4. Dá para abrir galhos sem limite. O quadro fica salvo em `Documentos/Fábrica de Criativos`.
 
+**Contexto do Front:** na primeira vez que abre, o Claude de quem usa monta um resumo do Front (o que é a mentoria, método, produtos, provas, tom de voz, objeções) com o que ele já sabe e com o site. Fica salvo só no seu Mac (`Documentos/Fábrica de Criativos/contexto.md`) e vai junto em todo pedido. Na lateral: **Ver e editar** e **Atualizar com o Claude**.
+
 Os criativos saem da assinatura do Claude de quem usa. Não precisa de chave paga.
 
 ## Instalar (cole isto no Claude Code)
