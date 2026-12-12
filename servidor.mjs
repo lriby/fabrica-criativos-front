@@ -260,10 +260,50 @@ const corpo = (req) => new Promise((resolve, reject) => {
 });
 const json = (res, status, obj) => { res.writeHead(status, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(obj)); };
 
+// ---------------------------------------------------------------- atualização pelo GitHub
+
+const git = (args, timeout = 20000) =>
+  new Promise((resolve, reject) =>
+    execFile("git", ["-C", RAIZ, ...args], { timeout }, (e, out, err) => (e ? reject(new Error(err || e.message)) : resolve(String(out).trim())))
+  );
+
+async function verAtualizacao() {
+  try {
+    await git(["fetch", "-q"]);
+    const n = Number(await git(["rev-list", "--count", "HEAD..@{u}"]));
+    if (!n) return { disponivel: false };
+    const log = await git(["log", "--format=%s", "HEAD..@{u}"]);
+    return { disponivel: true, mudancas: log.split("\n").filter(Boolean).slice(0, 8) };
+  } catch {
+    return { disponivel: false }; // sem internet ou sem git: segue normal
+  }
+}
+
+// Baixa a versão nova e religa: abre um servidor novo e este sai
+async function atualizarEReligar(res) {
+  try {
+    await git(["pull", "--ff-only", "-q"], 60000);
+  } catch {
+    return json(res, 500, { erro: "Não consegui atualizar (há mudanças locais na pasta da fábrica?)." });
+  }
+  json(res, 200, { ok: true });
+  setTimeout(async () => {
+    const { openSync } = await import("node:fs");
+    await mkdir(DADOS, { recursive: true });
+    const log = openSync(path.join(DADOS, "servidor.log"), "a");
+    servidor.close();
+    servidor.closeAllConnections?.();
+    spawn(process.execPath, [fileURLToPath(import.meta.url)], { detached: true, stdio: ["ignore", log, log], env: { ...process.env, FABRICA_REINICIO: "1" } }).unref();
+    process.exit(0);
+  }, 300);
+}
+
 const servidor = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   try {
-    if (url.pathname === "/api/modelos") return json(res, 200, MODELOS.map(({ id, nome, descricao, campos }) => ({ id, nome, descricao, campos })));
+    if (url.pathname === "/api/atualizacao") return json(res, 200, await verAtualizacao());
+    if (url.pathname === "/api/atualizar" && req.method === "POST") return atualizarEReligar(res);
+    if (url.pathname === "/api/modelos")return json(res, 200, MODELOS.map(({ id, nome, descricao, campos }) => ({ id, nome, descricao, campos })));
     if (url.pathname === "/api/quadro" && req.method === "GET") return json(res, 200, await lerQuadro());
     if (url.pathname === "/api/quadro" && req.method === "PUT") { await salvarQuadro(await corpo(req)); return json(res, 200, { ok: true }); }
     if (url.pathname === "/api/contexto" && req.method === "GET") return json(res, 200, { ...(await lerContexto()), montando: !!(montando && !montando.erro), erro: montando?.erro || null });
@@ -298,7 +338,11 @@ const servidor = http.createServer(async (req, res) => {
   }
 });
 
+let tentativas = 0;
 servidor.on("error", (e) => {
+  if (e.code === "EADDRINUSE" && process.env.FABRICA_REINICIO && tentativas++ < 30) {
+    return setTimeout(() => servidor.listen(PORTA, "127.0.0.1"), 300); // a versão antiga ainda está saindo
+  }
   if (e.code === "EADDRINUSE") {
     console.log(`A fábrica já está ligada: http://localhost:${PORTA}`);
     if (process.argv.includes("--abrir")) execFile("open", [`http://localhost:${PORTA}`]);
@@ -310,5 +354,6 @@ servidor.on("error", (e) => {
 servidor.listen(PORTA, "127.0.0.1", () => {
   console.log(`Fábrica de criativos ligada: http://localhost:${PORTA}`);
   console.log(`Quadro salvo em: ${QUADRO}`);
+  mkdir(DADOS, { recursive: true }).then(() => writeFile(path.join(DADOS, ".pid"), String(process.pid))).catch(() => {});
   if (process.argv.includes("--abrir")) execFile("open", [`http://localhost:${PORTA}`]);
 });

@@ -17,7 +17,7 @@ Os criativos saem da assinatura do Claude de quem usa. Não precisa de chave pag
 
 Depois, para abrir de novo, é só digitar **/fabrica** no Claude Code.
 
-Precisa de: Claude Code, Node.js (`brew install node`) e Google Chrome (para baixar os PNGs). A fábrica se atualiza sozinha cada vez que abre.
+Precisa de: Claude Code, Node.js (`brew install node`) e Google Chrome (para baixar os PNGs). Quando sai versão nova, a fábrica avisa ao abrir e pergunta se quer atualizar.
 
 ## Estilos
 

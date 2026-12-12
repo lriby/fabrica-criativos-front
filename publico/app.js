@@ -632,9 +632,40 @@ $("#bvComecar").onclick = () => {
 };
 $("#comoFunciona").onclick = abrirBoasVindas;
 
+// ---------------------------------------------------------------- versão nova
+
+async function verAtualizacao() {
+  try {
+    const a = await (await fetch("/api/atualizacao")).json();
+    if (!a.disponivel) return;
+    $("#atuLista").innerHTML = (a.mudancas || []).map((m) => `<li>${esc(m)}</li>`).join("");
+    $("#atualizacao").hidden = false;
+  } catch {}
+}
+$("#atuDepois").onclick = () => ($("#atualizacao").hidden = true);
+$("#atuSim").onclick = async () => {
+  const b = $("#atuSim");
+  b.disabled = true;
+  b.textContent = "Atualizando…";
+  const r = await fetch("/api/atualizar", { method: "POST" }).catch(() => null);
+  if (!r || !r.ok) {
+    b.disabled = false;
+    b.textContent = "Atualizar";
+    return avisar((r && (await r.json()).erro) || "Não consegui atualizar.", 6000);
+  }
+  // espera a fábrica religar com a versão nova e recarrega a tela
+  await new Promise((ok) => setTimeout(ok, 1200));
+  for (let i = 0; i < 40; i++) {
+    try { if ((await fetch("/api/modelos")).ok) return location.reload(); } catch {}
+    await new Promise((ok) => setTimeout(ok, 500));
+  }
+  avisar("A fábrica não voltou. Feche e abra de novo com /fabrica.", 8000);
+};
+
 // ---------------------------------------------------------------- início
 
 (async () => {
+  verAtualizacao();
   await lerContexto();
   if (!localStorage.getItem(BV)) setTimeout(abrirBoasVindas, 0);
   if (!ctx.texto && !ctx.montando && !ctx.erro) atualizarContexto(); // primeiro uso: monta sozinho

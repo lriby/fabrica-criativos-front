@@ -149,3 +149,11 @@ textarea, input, select { font: inherit; color: inherit; }
 :root[data-tema="escuro"] .ocupado .miniatura::after { filter: invert(1); }
 .tema svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
 :root[data-tema="escuro"] .miniatura, :root[data-tema="escuro"] .ed-quadro { box-shadow: 0 0 0 1px #3a3a3c, var(--sombra); }
+
+/* Aviso de versão nova */
+.atu { position: fixed; right: 20px; top: 68px; z-index: 65; width: 340px; background: var(--fundo); border: 1px solid var(--borda); border-radius: 14px; box-shadow: var(--sombra); padding: 14px 16px; }
+.atu[hidden] { display: none; }
+.atu-texto b { font-size: 14px; }
+.atu-texto ul { margin: 6px 0 12px; padding-left: 18px; font-size: 12.5px; color: var(--corpo); line-height: 1.45; max-height: 160px; overflow-y: auto; }
+.atu-botoes { display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
+.atu-botoes .principal { width: auto; padding: 8px 18px; }
