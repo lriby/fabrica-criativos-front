@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fábrica de criativos · Nutri no Front</title>
+<script>document.documentElement.dataset.tema = localStorage.getItem("fabrica-tema") || (matchMedia("(prefers-color-scheme: dark)").matches ? "escuro" : "claro");</script>
 <link rel="stylesheet" href="modelos.css">
 <link rel="stylesheet" href="app.css">
 </head>
@@ -16,6 +17,7 @@
       <button id="zMais" title="Aumentar">+</button>
       <button id="zCentro" class="btn-t">Ver tudo</button>
     </div>
+    <button id="tema" class="btn-t tema" title="Trocar entre claro e escuro"></button>
     <button id="comoFunciona" class="btn-t">Como funciona</button>
     <button id="novoQuadro" class="btn-t">Novo quadro</button>
   </header>
