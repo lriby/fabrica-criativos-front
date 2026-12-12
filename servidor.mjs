@@ -118,11 +118,41 @@ async function chamarClaude(prompt) {
   });
 }
 
+// Acha o estilo mesmo quando o Claude escreve o nome em vez do id; em último caso, pelo nome dos campos
+const simples = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
+function acharModelo(c) {
+  const alvo = simples(c.estilo);
+  const porNome = MODELOS.find((m) => simples(m.id) === alvo || simples(m.nome) === alvo);
+  if (porNome) return porNome;
+  const chaves = Object.keys(c.campos || {});
+  const [melhor] = MODELOS.map((m) => ({ m, n: m.campos.filter((f) => chaves.includes(f.id)).length })).sort((a, b) => b.n - a.n);
+  return melhor.n ? melhor.m : null;
+}
+
+// Devolve null quando o criativo veio sem texto suficiente para virar peça
 function normalizar(c) {
-  const m = MODELO[c.estilo] ? MODELO[c.estilo] : MODELO.frase;
+  const m = acharModelo(c);
+  if (!m) return null;
   const campos = {};
   for (const f of m.campos) if (typeof c.campos?.[f.id] === "string") campos[f.id] = c.campos[f.id];
+  const textos = m.campos.filter((f) => f.tipo !== "imagem" && f.tipo !== "escolha" && f.id !== "selo");
+  if (textos.filter((f) => campos[f.id]?.trim()).length < Math.ceil(textos.length / 2)) return null;
   return { id: randomUUID(), estilo: m.id, angulo: String(c.angulo || ""), ideia: String(c.ideia || ""), legenda: String(c.legenda || ""), campos, ajustes: {} };
+}
+
+// Pede ao Claude e, se algum vier com defeito, pede de novo só os que faltaram (uma vez)
+async function gerarCriativos(b) {
+  const qtd = b.modo === "refazer" ? 1 : 4;
+  const prompt = montarPedido(b);
+  const bons = (await chamarClaude(prompt)).map(normalizar).filter(Boolean).slice(0, qtd);
+  const falta = qtd - bons.length;
+  if (falta > 0) {
+    const ja = bons.length ? ` Já tenho estes, não repita: ${bons.map((c) => `"${c.estilo}: ${c.ideia}"`).join("; ")}.` : "";
+    const extra = await chamarClaude(`${prompt}\n\nATENÇÃO: a resposta anterior veio incompleta. Devolva exatamente ${falta} criativo(s), com o id do estilo escrito exatamente como na lista e todos os campos daquele estilo preenchidos.${ja}`).catch(() => []);
+    bons.push(...extra.map(normalizar).filter(Boolean).slice(0, falta));
+  }
+  if (!bons.length) throw new Error("O Claude devolveu os criativos com defeito. Tente de novo.");
+  return { criativos: bons, faltaram: qtd - bons.length };
 }
 
 // ---------------------------------------------------------------- PNG pelo Chrome
@@ -298,8 +328,19 @@ async function atualizarEReligar(res) {
   }, 300);
 }
 
+// Só a própria tela pode dar ordens: barra outros sites abertos no navegador
+// (pedido vindo de outra origem) e endereços disfarçados que apontam para este Mac (Host diferente).
+const ENDERECOS = new Set([`localhost:${PORTA}`, `127.0.0.1:${PORTA}`]);
+function deFora(req) {
+  if (!ENDERECOS.has(req.headers.host)) return true;
+  const origem = req.headers.origin;
+  if (origem && !ENDERECOS.has(origem.replace(/^http:\/\//, ""))) return true;
+  return req.headers["sec-fetch-site"] === "cross-site";
+}
+
 const servidor = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
+  if (deFora(req)) return json(res, 403, { erro: "Pedido de fora da fábrica." });
   try {
     if (url.pathname === "/api/atualizacao") return json(res, 200, await verAtualizacao());
     if (url.pathname === "/api/atualizar" && req.method === "POST") return atualizarEReligar(res);
@@ -310,13 +351,7 @@ const servidor = http.createServer(async (req, res) => {
     if (url.pathname === "/api/contexto" && req.method === "PUT") { await salvarContexto((await corpo(req)).texto || ""); return json(res, 200, { ok: true }); }
     if (url.pathname === "/api/contexto/atualizar" && req.method === "POST") { montarContexto(); return json(res, 200, { ok: true }); }
     if (url.pathname === "/api/novo-quadro"&& req.method === "POST") { await arquivarQuadro(); return json(res, 200, { ok: true }); }
-    if (url.pathname === "/api/gerar" && req.method === "POST") {
-      const b = await corpo(req);
-      const lista = await chamarClaude(montarPedido(b));
-      const qtd = b.modo === "refazer" ? 1 : 4;
-      if (!lista.length) throw new Error("O Claude não devolveu nenhum criativo. Tente de novo.");
-      return json(res, 200, { criativos: lista.slice(0, qtd).map(normalizar) });
-    }
+    if (url.pathname === "/api/gerar" && req.method === "POST") return json(res, 200, await gerarCriativos(await corpo(req)));
     if (url.pathname === "/api/png" && req.method === "POST") {
       const b = await corpo(req);
       const png = await gerarPng(b.criativo, b.formato || "feed", Number(b.pagina || 0));

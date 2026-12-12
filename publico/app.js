@@ -19,9 +19,15 @@ function salvar() {
   }, 500);
 }
 
-function avisar(txt, ms = 3500) {
+// acao (opcional): { rotulo, fazer } vira um botão no aviso, como o "Desfazer"
+function avisar(txt, ms = 3500, acao) {
   const a = $("#aviso");
   a.textContent = txt;
+  if (acao) {
+    const b = Object.assign(document.createElement("button"), { textContent: acao.rotulo });
+    b.onclick = () => { a.hidden = true; acao.fazer(); };
+    a.append(b);
+  }
   a.hidden = false;
   clearTimeout(avisar.t);
   avisar.t = setTimeout(() => (a.hidden = true), ms);
@@ -75,6 +81,7 @@ async function gerar(paiId, corpo) {
     if (!r.ok) throw new Error(d.erro || "Erro ao criar.");
     quadro.nos = quadro.nos.filter((n) => !espera.includes(n));
     for (const c of d.criativos) quadro.nos.push({ ...c, tipo: "criativo", pai: paiId, criado: Date.now() });
+    if (d.faltaram) avisar(`${d.faltaram === 1 ? "1 criativo veio" : `${d.faltaram} criativos vieram`} com defeito e ficou de fora. Use +4 para pedir mais.`, 7000);
   } catch (e) {
     quadro.nos = quadro.nos.filter((n) => !espera.includes(n));
     quadro.nos.push({ id: uid(), tipo: "erro", pai: paiId, msg: e.message, repetir: corpo });
@@ -119,10 +126,21 @@ function apagar(no) {
     for (const n of quadro.nos) if (desc.has(n.pai) && !desc.has(n.id)) { desc.add(n.id); mudou = true; }
   }
   const qtd = desc.size - 1;
-  if (!confirm(qtd ? `Apagar este e os ${qtd} que saem dele?` : "Apagar este criativo?")) return;
+  const antes = quadro.nos.slice();
   quadro.nos = quadro.nos.filter((n) => !desc.has(n.id));
   desenharQuadro();
   salvar();
+  const txt = no.tipo === "pedido" ? "Pedido apagado." : qtd === 1 ? "Apagado com o que saía dele." : qtd ? `Apagado com os ${qtd} que saíam dele.` : "Criativo apagado.";
+  avisar(txt, 8000, {
+    rotulo: "Desfazer",
+    fazer: () => {
+      // volta cada um ao seu lugar, sem perder o que chegou depois de apagar
+      const agora = new Set(quadro.nos);
+      quadro.nos = [...antes.filter((n) => desc.has(n.id) || agora.has(n)), ...quadro.nos.filter((n) => !antes.includes(n))];
+      desenharQuadro();
+      salvar();
+    },
+  });
 }
 
 // ---------------------------------------------------------------- baixar

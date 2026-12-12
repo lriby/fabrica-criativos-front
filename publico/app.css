@@ -111,6 +111,7 @@ textarea, input, select { font: inherit; color: inherit; }
 #edBaixar { margin-top: auto; flex: none; }
 
 .aviso { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--texto); color: var(--contra); padding: 10px 16px; border-radius: 10px; font-size: 13px; z-index: 80; box-shadow: var(--sombra); max-width: 520px; }
+.aviso button { margin-left: 14px; background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .vazio[hidden], .aviso[hidden] { display: none; }
 
 /* Contexto do Front */
