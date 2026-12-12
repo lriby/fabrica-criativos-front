@@ -29,7 +29,7 @@ fi
 if ligada; then
   open "http://localhost:$PORTA"
   echo "Fábrica aberta: http://localhost:$PORTA"
-  [ "$antes" != "$depois" ] && echo "(atualizada para a versão mais nova)"
+  if [ "$antes" != "$depois" ]; then echo "(atualizada para a versão mais nova)"; fi
 else
   echo "Não consegui ligar. Últimas linhas do registro:"; tail -5 "$DADOS/servidor.log"; exit 1
 fi
