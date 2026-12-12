@@ -600,10 +600,27 @@ $("#ctxAtualizar").onclick = () => {
   atualizarContexto();
 };
 
+// ---------------------------------------------------------------- boas-vindas
+
+const BV = "fabrica-boas-vindas-v1";
+function abrirBoasVindas() {
+  $("#bvCtx").innerHTML = ctx.texto
+    ? "<b>Contexto do Front:</b> já montado. Ele vai junto em todo pedido; dá para ver e corrigir no topo da lateral."
+    : "<b>Contexto do Front:</b> o seu Claude está montando agora um resumo do Front (mentoria, método, produtos, provas, tom de voz), com o que ele já sabe. Leva 1 a 2 minutos e vai junto em todo pedido. Dá para ver e corrigir no topo da lateral.";
+  $("#boasVindas").hidden = false;
+}
+$("#bvComecar").onclick = () => {
+  $("#boasVindas").hidden = true;
+  localStorage.setItem(BV, "1");
+  $("#prompt").focus();
+};
+$("#comoFunciona").onclick = abrirBoasVindas;
+
 // ---------------------------------------------------------------- início
 
 (async () => {
   await lerContexto();
+  if (!localStorage.getItem(BV)) setTimeout(abrirBoasVindas, 0);
   if (!ctx.texto && !ctx.montando && !ctx.erro) atualizarContexto(); // primeiro uso: monta sozinho
 
   try {
