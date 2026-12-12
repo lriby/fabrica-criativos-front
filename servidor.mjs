@@ -441,12 +441,22 @@ Escreva em markdown, no máximo 1300 palavras, com estas seções:
 Regras: não inclua preço, parcela, bônus nem condição de lançamento (mudam toda hora). O que não tiver certeza, marque [VALIDAR]. Nada de dado pessoal de aluno (nome, telefone, e-mail).
 Responda só com o markdown do contexto, sem comentário antes ou depois.`;
 
-function montarContexto() {
+// base: um contexto que já existe (ex.: o que o Lucas mandou); o Claude mantém tudo e só completa
+async function montarContexto({ completar = false } = {}) {
   if (montando && !montando.erro) return;
   montando = { inicio: Date.now(), erro: null };
+  const base = completar ? (await lerContexto()).texto.trim() : "";
+  const pedido = base
+    ? `${PEDIDO_CONTEXTO}
+
+JÁ EXISTE UM CONTEXTO, feito por um dos mentores do Front, que é a base. Mantenha tudo o que está nele (não apague nem troque fatos dele) e só complete: acrescente o que você souber e estiver faltando, na seção certa, e marque [VALIDAR] o que for dúvida. Se passar do limite de palavras, pode passar. Devolva o contexto inteiro, já completado.
+<contexto-base>
+${base}
+</contexto-base>`
+    : PEDIDO_CONTEXTO;
   const args = ["-p", "--output-format", "json", "--no-session-persistence",
     "--allowedTools", "Read,Glob,Grep,WebFetch,WebSearch", "--disallowedTools", "Bash,Edit,Write,NotebookEdit"];
-  rodarClaude(args, PEDIDO_CONTEXTO, { cwd: homedir(), limiteMs: 15 * 60 * 1000 })
+  rodarClaude(args, pedido, { cwd: homedir(), limiteMs: 15 * 60 * 1000 })
     .then(async (txt) => {
       if (!txt.trim()) throw new Error("vazio");
       await salvarContexto(txt.trim().replace(/^```(markdown|md)?\s*/i, "").replace(/```\s*$/, ""));
@@ -547,7 +557,7 @@ const ROTAS = {
   "POST /api/aprendizado": async (b) => { await registrarAprendizado(b); return { ok: true }; },
   "GET /api/contexto": async () => ({ ...(await lerContexto()), montando: !!(montando && !montando.erro), erro: montando?.erro || null }),
   "PUT /api/contexto": async (b) => { await salvarContexto(b.texto || ""); return { ok: true }; },
-  "POST /api/contexto/atualizar": async () => { montarContexto(); return { ok: true }; },
+  "POST /api/contexto/atualizar": async (b) => { await montarContexto({ completar: !!b.completar }); return { ok: true }; },
   "POST /api/novo-quadro": async () => { await arquivarQuadro(); return { ok: true }; },
   "POST /api/gerar": async (b) => gerarCriativos(b),
 };

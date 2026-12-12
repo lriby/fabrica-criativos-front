@@ -86,10 +86,12 @@
   <div id="ctxModal" class="ctx-modal" hidden>
     <div class="ctx-caixa">
       <div class="ctx-topo"><b>Contexto do Front</b><button id="ctxFechar" class="btn-t">Fechar</button></div>
-      <p class="ctx-ajuda">Tudo o que a fábrica sabe sobre a mentoria. Vai junto em todo pedido. Fica salvo só neste Mac. Pode editar à vontade ou colar coisas do Drive e do Notion.</p>
+      <p class="ctx-ajuda">Tudo o que a fábrica sabe sobre a mentoria. Vai junto em todo pedido. Fica salvo só neste Mac. Pode editar à vontade, colar coisas do Drive e do Notion, ou abrir o arquivo de contexto que alguém do Front mandou e pedir para o seu Claude completar.</p>
       <textarea id="ctxTexto" spellcheck="false"></textarea>
       <div class="ctx-acoes">
-        <button id="ctxAtualizar" class="btn-t">Atualizar com o Claude</button>
+        <label class="btn-t ctx-arquivo">Abrir arquivo…<input type="file" id="ctxArquivo" accept=".md,.txt,text/plain,text/markdown" hidden></label>
+        <button id="ctxCompletar" class="btn-t" title="Mantém o texto atual e o seu Claude completa com o que ele sabe">Completar com o Claude</button>
+        <button id="ctxAtualizar" class="btn-t" title="O seu Claude monta tudo de novo, do zero">Refazer do zero</button>
         <span id="ctxMsg"></span>
         <button id="ctxSalvar" class="principal">Salvar</button>
       </div>

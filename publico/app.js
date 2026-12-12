@@ -747,7 +747,7 @@ async function lerContexto() {
   else if (ctx.erro) st.textContent = ctx.erro;
   else if (ctx.texto) st.textContent = `atualizado em ${new Date(ctx.atualizado).toLocaleDateString("pt-BR")}`;
   else st.textContent = "ainda não montado";
-  $("#ctxAtualizar").disabled = ctx.montando;
+  $("#ctxAtualizar").disabled = $("#ctxCompletar").disabled = ctx.montando;
   $("#ctxMsg").textContent = ctx.montando ? "Montando… pode fechar esta janela." : "";
   clearTimeout(tCtx);
   if (ctx.montando) tCtx = setTimeout(async () => {
@@ -760,8 +760,8 @@ async function lerContexto() {
   }, 4000);
 }
 
-async function atualizarContexto() {
-  await fetch("/api/contexto/atualizar", { method: "POST" });
+async function atualizarContexto(completar = false) {
+  await fetch("/api/contexto/atualizar", { method: "POST", body: JSON.stringify({ completar }) });
   await lerContexto();
 }
 
@@ -776,6 +776,19 @@ $("#ctxSalvar").onclick = async () => {
   $("#ctxModal").hidden = true;
   await lerContexto();
   avisar("Contexto salvo.");
+};
+// arquivo de contexto mandado por alguém do Front: entra no lugar do texto (ainda sem salvar)
+$("#ctxArquivo").onchange = async (e) => {
+  const arq = e.target.files[0];
+  if (!arq) return;
+  $("#ctxTexto").value = await arq.text();
+  e.target.value = "";
+  $("#ctxMsg").textContent = "Arquivo aberto. Salve, ou peça para o seu Claude completar.";
+};
+$("#ctxCompletar").onclick = async () => {
+  if (!$("#ctxTexto").value.trim()) return avisar("Abra um arquivo ou escreva o contexto antes de completar.");
+  await fetch("/api/contexto", { method: "PUT", body: JSON.stringify({ texto: $("#ctxTexto").value }) });
+  await atualizarContexto(true);
 };
 $("#ctxAtualizar").onclick = () => {
   if (ctx.texto && !confirm("O Claude vai montar o contexto de novo e substituir o texto atual. Continuar?")) return;
