@@ -1,0 +1,245 @@
+// Fábrica de criativos do Front: servidor local.
+// Serve a tela, pede os criativos ao Claude Code do próprio usuário (claude -p) e exporta PNG pelo Chrome.
+// Uso: node servidor.mjs [--abrir]
+
+import http from "node:http";
+import { spawn, execFile } from "node:child_process";
+import { readFile, writeFile, mkdir, mkdtemp, rm, rename, access } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { tmpdir, homedir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
+import { MODELOS, MODELO, desenhar } from "./publico/modelos.js";
+
+const RAIZ = path.dirname(fileURLToPath(import.meta.url));
+const PUBLICO = path.join(RAIZ, "publico");
+const PORTA = Number(process.env.FABRICA_PORTA || 4317);
+const DADOS = process.env.FABRICA_DADOS || path.join(homedir(), "Documents", "Fábrica de Criativos");
+const QUADRO = path.join(DADOS, "quadro.json");
+const MODELO_CLAUDE = process.env.FABRICA_MODELO || ""; // vazio = o modelo padrão do Claude Code
+
+const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".ttf": "font/ttf", ".png": "image/png", ".json": "application/json" };
+
+// ---------------------------------------------------------------- Claude
+
+const REGRAS = `Você escreve anúncios estáticos (imagem) para o Meta Ads da Mentoria Nutri no Front, uma mentoria de negócios para nutricionistas, conduzida por Filipe Testoni, Lucas Ribeiro e Vini Borges.
+
+Público: nutricionistas que atendem em consultório (presencial ou online) e querem mais pacientes, vender melhor, organizar o negócio. O anúncio fala com a nutri sobre o negócio dela, nunca com paciente, e não dá orientação de saúde.
+
+Tom do Front: direto, conversa de colega, bem-humorado e um pouco irônico, sem jargão de marketing. Frases curtas. Português do Brasil; nos modelos que imitam conversa ou post, pode usar "pra", "tá".
+
+Regras de cada peça:
+- Uma ideia por peça. A arte se entende sozinha, sem a legenda.
+- Manchetes curtas (respeite o limite de palavras de cada campo).
+- Não afirme a condição pessoal de quem lê ("você está quebrada", "sua agenda está vazia"). Prefira pergunta ou terceira pessoa ("Quantas pacientes somem depois do preço?").
+- Nenhuma promessa de resultado, de prazo ou de "agenda cheia". Número, preço, data, nome de aluna e depoimento só se vierem no pedido; se faltar, escreva [A COMPLETAR].
+- Nada de chamada genérica ("segue aí", "salva esse post", "clique no link"). Nada de clichê de texto de IA.
+- Destaque: escreva *entre asteriscos* o trecho que deve ganhar a cor de destaque. No máximo um destaque por campo.
+- Selo (pílula verde) só quando o pedido trouxer um evento, um produto ou uma chamada clara; senão deixe vazio.
+- A legenda (texto que vai fora da arte, no Meta) tem 2 a 4 frases, sem hashtags, e pode trazer o que não coube na arte.`;
+
+function catalogo() {
+  return MODELOS.map((m) => {
+    const campos = m.campos.filter((c) => c.tipo !== "imagem").map((c) => `    - ${c.id}: ${c.rotulo}${c.dica ? ` (${c.dica})` : ""}`).join("\n");
+    const ex = Object.fromEntries(Object.entries(m.exemplo).filter(([k]) => !k.startsWith("foto")));
+    return `- estilo "${m.id}" — ${m.nome}: ${m.descricao}\n  campos:\n${campos}\n  exemplo de campos: ${JSON.stringify(ex)}`;
+  }).join("\n\n");
+}
+
+const FORMATO = `Responda SÓ com um JSON válido, sem texto antes ou depois, neste formato:
+{"criativos":[{"estilo":"<id do estilo>","angulo":"<dor | curiosidade | prova | comparação | humor | quebra de crença | convite>","ideia":"<a ideia central em até 12 palavras>","campos":{...campos do estilo...},"legenda":"<legenda para o Meta>"}]}
+Linhas de campos do tipo lista vão separadas por \\n dentro da string.`;
+
+function montarPedido({ modo, pedido, base, irmaos = [], existentes = [] }) {
+  const escolhidos = (pedido.estilos || []).filter((e) => MODELO[e]);
+  const contexto = `Pedido do Vini (head de marketing do Front):\n"""${pedido.prompt}"""`;
+  if (modo === "refazer") {
+    return `${contexto}
+
+Refaça este criativo, mantendo o estilo "${base.estilo}". Escreva uma versão nova e melhor (outra manchete, outro texto), com a mesma intenção do pedido.
+Criativo atual: ${JSON.stringify({ estilo: base.estilo, ideia: base.ideia, campos: limpar(base.campos) })}
+
+Devolva exatamente 1 criativo.`;
+  }
+  if (modo === "semelhantes") {
+    const usados = [base.estilo, ...irmaos].filter(Boolean);
+    return `${contexto}
+
+O Vini gostou deste criativo e quer 4 semelhantes:
+${JSON.stringify({ estilo: base.estilo, angulo: base.angulo, ideia: base.ideia, campos: limpar(base.campos) })}
+
+Regra dos semelhantes: a IDEIA PRINCIPAL é a mesma ("${base.ideia}"), mas os 4 criativos precisam ser BEM DIFERENTES entre si e do original, para o Meta não tratar como o mesmo anúncio. Use 4 estilos diferentes, evitando "${base.estilo}"${usados.length > 1 ? ` e, se der, também ${usados.slice(1).map((e) => `"${e}"`).join(", ")}` : ""}. Varie também a manchete e o ângulo de entrada.
+
+Devolva exatamente 4 criativos.`;
+  }
+  const regraEstilo = escolhidos.length
+    ? escolhidos.length >= 4
+      ? `Use estes estilos, um diferente em cada criativo: ${escolhidos.join(", ")}.`
+      : `Use só estes estilos: ${escolhidos.join(", ")}. Distribua os 4 criativos entre eles; quando repetir um estilo, mude bem o ângulo e a manchete.`
+    : "Escolha os 4 estilos que mais combinam com o pedido, todos diferentes.";
+  return `${contexto}
+
+Crie 4 criativos para esse pedido. ${regraEstilo}
+Cada criativo com um ângulo diferente (dor, curiosidade, prova, comparação, humor, quebra de crença, convite). Nada de 4 versões da mesma frase.${existentes.length ? `\nJá existem criativos com estas ideias; traga ideias novas: ${existentes.map((i) => `"${i}"`).join("; ")}.` : ""}
+
+Devolva exatamente 4 criativos.`;
+}
+
+const limpar = (campos = {}) => Object.fromEntries(Object.entries(campos).filter(([k, v]) => !k.startsWith("foto") && typeof v === "string"));
+
+function chamarClaude(prompt) {
+  return new Promise((resolve, reject) => {
+    const args = ["-p", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--system-prompt", `${REGRAS}\n\nEstilos disponíveis:\n\n${catalogo()}\n\n${FORMATO}`];
+    if (MODELO_CLAUDE) args.push("--model", MODELO_CLAUDE);
+    const p = spawn("claude", args, { cwd: tmpdir(), env: process.env });
+    let out = "", err = "";
+    const limite = setTimeout(() => { p.kill(); reject(new Error("O Claude demorou mais de 4 minutos. Tente de novo.")); }, 240000);
+    p.stdout.on("data", (d) => (out += d));
+    p.stderr.on("data", (d) => (err += d));
+    p.on("error", (e) => { clearTimeout(limite); reject(new Error(e.code === "ENOENT" ? "Não achei o Claude Code neste Mac (comando claude)." : e.message)); });
+    p.on("close", () => {
+      clearTimeout(limite);
+      try {
+        const r = JSON.parse(out);
+        if (r.is_error) return reject(new Error(r.result || "O Claude devolveu um erro."));
+        const txt = String(r.result || "");
+        const json = JSON.parse(txt.slice(txt.indexOf("{"), txt.lastIndexOf("}") + 1));
+        resolve(json.criativos || []);
+      } catch {
+        reject(new Error(`Não entendi a resposta do Claude. ${(err || out).slice(0, 300)}`));
+      }
+    });
+    p.stdin.end(prompt);
+  });
+}
+
+function normalizar(c) {
+  const m = MODELO[c.estilo] ? MODELO[c.estilo] : MODELO.frase;
+  const campos = {};
+  for (const f of m.campos) if (typeof c.campos?.[f.id] === "string") campos[f.id] = c.campos[f.id];
+  return { id: randomUUID(), estilo: m.id, angulo: String(c.angulo || ""), ideia: String(c.ideia || ""), legenda: String(c.legenda || ""), campos, ajustes: {} };
+}
+
+// ---------------------------------------------------------------- PNG pelo Chrome
+
+const CHROMES = [
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  path.join(homedir(), "Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+  "/Applications/Chromium.app/Contents/MacOS/Chromium",
+  "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+  "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+];
+const pendentes = new Map();
+
+async function gerarPng(criativo, formato, pagina) {
+  const chrome = CHROMES.find((c) => existsSync(c));
+  if (!chrome) throw new Error("Para baixar o PNG, instale o Google Chrome.");
+  const token = randomUUID();
+  pendentes.set(token, { criativo, formato, pagina });
+  const pasta = await mkdtemp(path.join(tmpdir(), "fabrica-"));
+  const saida = path.join(pasta, "peca.png");
+  const altura = formato === "stories" && criativo.estilo !== "carrossel" ? 1920 : 1350;
+  try {
+    await new Promise((resolve, reject) => {
+      execFile(chrome, [
+        "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1", "--no-first-run",
+        `--user-data-dir=${path.join(pasta, "perfil")}`, "--virtual-time-budget=5000",
+        `--window-size=1080,${altura}`, `--screenshot=${saida}`, `http://127.0.0.1:${PORTA}/render?t=${token}`,
+      ], { timeout: 60000 }, (e) => (e && !existsSync(saida) ? reject(new Error("O Chrome não conseguiu gerar a imagem.")) : resolve()));
+    });
+    return await readFile(saida);
+  } finally {
+    pendentes.delete(token);
+    rm(pasta, { recursive: true, force: true });
+  }
+}
+
+function paginaRender(token) {
+  const p = pendentes.get(token);
+  if (!p) return "<!doctype html><p>Peça não encontrada.</p>";
+  const html = desenhar(p.criativo, { formato: p.formato, pagina: p.pagina, base: "/" });
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><link rel="stylesheet" href="/modelos.css">
+<style>html,body{margin:0;background:#0B0B0B}</style></head><body>${html}</body></html>`;
+}
+
+// ---------------------------------------------------------------- quadro
+
+async function lerQuadro() {
+  try { return JSON.parse(await readFile(QUADRO, "utf8")); } catch { return { nos: [] }; }
+}
+async function salvarQuadro(q) {
+  await mkdir(DADOS, { recursive: true });
+  const tmp = QUADRO + ".tmp";
+  await writeFile(tmp, JSON.stringify(q));
+  await rename(tmp, QUADRO);
+}
+async function arquivarQuadro() {
+  const q = await lerQuadro();
+  if (q.nos?.length) {
+    const d = new Date();
+    const nome = `quadro-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}.json`;
+    await mkdir(path.join(DADOS, "arquivo"), { recursive: true });
+    await writeFile(path.join(DADOS, "arquivo", nome), JSON.stringify(q));
+  }
+  await salvarQuadro({ nos: [] });
+}
+
+// ---------------------------------------------------------------- HTTP
+
+const corpo = (req) => new Promise((resolve, reject) => {
+  let d = "";
+  req.on("data", (c) => (d += c));
+  req.on("end", () => { try { resolve(d ? JSON.parse(d) : {}); } catch (e) { reject(e); } });
+});
+const json = (res, status, obj) => { res.writeHead(status, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(obj)); };
+
+const servidor = http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://localhost");
+  try {
+    if (url.pathname === "/api/modelos") return json(res, 200, MODELOS.map(({ id, nome, descricao, campos }) => ({ id, nome, descricao, campos })));
+    if (url.pathname === "/api/quadro" && req.method === "GET") return json(res, 200, await lerQuadro());
+    if (url.pathname === "/api/quadro" && req.method === "PUT") { await salvarQuadro(await corpo(req)); return json(res, 200, { ok: true }); }
+    if (url.pathname === "/api/novo-quadro" && req.method === "POST") { await arquivarQuadro(); return json(res, 200, { ok: true }); }
+    if (url.pathname === "/api/gerar" && req.method === "POST") {
+      const b = await corpo(req);
+      const lista = await chamarClaude(montarPedido(b));
+      const qtd = b.modo === "refazer" ? 1 : 4;
+      if (!lista.length) throw new Error("O Claude não devolveu nenhum criativo. Tente de novo.");
+      return json(res, 200, { criativos: lista.slice(0, qtd).map(normalizar) });
+    }
+    if (url.pathname === "/api/png" && req.method === "POST") {
+      const b = await corpo(req);
+      const png = await gerarPng(b.criativo, b.formato || "feed", Number(b.pagina || 0));
+      res.writeHead(200, { "content-type": "image/png" });
+      return res.end(png);
+    }
+    if (url.pathname === "/render") { res.writeHead(200, { "content-type": TIPOS[".html"] }); return res.end(paginaRender(url.searchParams.get("t"))); }
+
+    // arquivos da tela
+    const rel = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname).replace(/^\/+/, "");
+    const arq = path.normalize(path.join(PUBLICO, rel));
+    if (!arq.startsWith(PUBLICO)) return json(res, 403, { erro: "proibido" });
+    await access(arq);
+    res.writeHead(200, { "content-type": TIPOS[path.extname(arq)] || "application/octet-stream", "cache-control": "no-store" });
+    res.end(await readFile(arq));
+  } catch (e) {
+    if (e.code === "ENOENT") return json(res, 404, { erro: "não encontrado" });
+    json(res, 500, { erro: e.message });
+  }
+});
+
+servidor.on("error", (e) => {
+  if (e.code === "EADDRINUSE") {
+    console.log(`A fábrica já está ligada: http://localhost:${PORTA}`);
+    if (process.argv.includes("--abrir")) execFile("open", [`http://localhost:${PORTA}`]);
+    process.exit(0);
+  }
+  throw e;
+});
+
+servidor.listen(PORTA, "127.0.0.1", () => {
+  console.log(`Fábrica de criativos ligada: http://localhost:${PORTA}`);
+  console.log(`Quadro salvo em: ${QUADRO}`);
+  if (process.argv.includes("--abrir")) execFile("open", [`http://localhost:${PORTA}`]);
+});

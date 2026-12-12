@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fábrica de criativos · Nutri no Front</title>
+<link rel="stylesheet" href="modelos.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="barra-topo">
+    <div class="marca"><b>Fábrica de criativos</b><span>Nutri no Front</span></div>
+    <div class="zoom">
+      <button id="zMenos" title="Diminuir">−</button>
+      <span id="zValor">100%</span>
+      <button id="zMais" title="Aumentar">+</button>
+      <button id="zCentro" class="btn-t">Ver tudo</button>
+    </div>
+    <button id="novoQuadro" class="btn-t">Novo quadro</button>
+  </header>
+
+  <aside class="lateral">
+    <h2>Novo pedido</h2>
+    <textarea id="prompt" rows="6" placeholder="Ex.: anúncios do treinamento Secretária Vendedora, falando da secretária que passa o preço seco e a paciente some."></textarea>
+    <div class="rot">Estilos <small>opcional · sem marcar, o Claude escolhe</small></div>
+    <div id="estilos" class="estilos"></div>
+    <button id="criar" class="principal">Criar 4 criativos</button>
+    <p class="ajuda">Cada criativo tem, ao lado: <b>editar</b>, <b>refazer</b>, <b>+4 semelhantes</b> (mesma ideia, visual bem diferente) e <b>baixar</b> (feed e stories).</p>
+  </aside>
+
+  <main id="tela" class="tela">
+    <div id="mundo" class="mundo"><svg id="linhas" class="linhas"></svg></div>
+    <div id="vazio" class="vazio">Escreva um pedido ao lado para começar.</div>
+  </main>
+
+  <div id="editor" class="editor" hidden>
+    <div class="ed-palco">
+      <div class="ed-barra">
+        <div class="seg" id="edFormatos">
+          <button data-f="feed" class="on">Feed 4:5</button>
+          <button data-f="stories">Stories 9:16</button>
+        </div>
+        <div class="seg" id="edPaginas" hidden>
+          <button id="pgAnt">‹</button><span id="pgNum">1/1</span><button id="pgProx">›</button>
+        </div>
+        <span class="dica">Clique num texto para escolher · arraste para mover</span>
+        <button id="edReset" class="btn-t">Voltar ao original</button>
+      </div>
+      <div class="ed-area" id="edArea"><div class="ed-quadro" id="edQuadro"></div></div>
+    </div>
+    <div class="ed-lado">
+      <div class="ed-lado-topo">
+        <b id="edTitulo">Editar</b>
+        <button id="edFechar" class="btn-t">Fechar</button>
+      </div>
+      <div class="ed-sel" id="edSel">
+        <div class="rot">Selecionado: <b id="edSelNome">nada</b></div>
+        <label class="linha-tam">Tamanho <input type="range" id="edTam" min="40" max="220" value="100"><span id="edTamV">100%</span></label>
+        <button id="edLugar" class="btn-t">Voltar este ao lugar</button>
+      </div>
+      <div id="edCampos" class="ed-campos"></div>
+      <div class="ed-legenda">
+        <div class="rot">Legenda <small>vai no Meta, fora da arte</small></div>
+        <textarea id="edLegenda" rows="5"></textarea>
+        <button id="edCopiar" class="btn-t">Copiar legenda</button>
+      </div>
+      <button id="edBaixar" class="principal">Baixar PNG (feed e stories)</button>
+    </div>
+  </div>
+
+  <div id="aviso" class="aviso" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
