@@ -7,6 +7,7 @@
 <script>document.documentElement.dataset.tema = localStorage.getItem("fabrica-tema") || (matchMedia("(prefers-color-scheme: dark)").matches ? "escuro" : "claro");</script>
 <link rel="stylesheet" href="modelos.css">
 <link rel="stylesheet" href="app.css">
+<style id="cssExtras"></style>
 </head>
 <body>
   <header class="barra-topo">
@@ -17,6 +18,7 @@
       <button id="zMais" title="Aumentar">+</button>
       <button id="zCentro" class="btn-t">Ver tudo</button>
     </div>
+    <button id="baixarAprovados" class="btn-t" title="Baixa todos os criativos com 👍 e um arquivo com as legendas">Baixar os 👍</button>
     <button id="tema" class="btn-t tema" title="Trocar entre claro e escuro"></button>
     <button id="comoFunciona" class="btn-t">Como funciona</button>
     <button id="novoQuadro" class="btn-t">Novo quadro</button>
@@ -28,11 +30,16 @@
       <button id="ctxVer" class="btn-t">Ver e editar</button>
     </div>
     <h2>Novo pedido</h2>
-    <textarea id="prompt" rows="6" placeholder="Ex.: anúncios do treinamento Secretária Vendedora, falando da secretária que passa o preço seco e a paciente some."></textarea>
-    <div class="rot">Estilos <small>opcional · sem marcar, o Claude escolhe</small></div>
+    <div class="rot">O que está sendo anunciado <small>evita inventar data, tema e formato</small></div>
+    <div class="ficha-linha"><select id="fichaSel"></select><button id="fichaEditar" class="btn-t">Editar</button></div>
+    <div class="rot">Fase da campanha</div>
+    <div id="fases" class="fases"></div>
+    <p id="faseAjuda" class="ajuda-fase"></p>
+    <textarea id="prompt" rows="5" placeholder="Ex.: anúncios do treinamento Secretária Vendedora, falando da secretária que passa o preço seco e a paciente some."></textarea>
+    <div class="rot">Estilos <small>opcional · sem marcar, o Claude escolhe · lupa mostra o modelo</small></div>
     <div id="estilos" class="estilos"></div>
     <button id="criar" class="principal">Criar 4 criativos</button>
-    <p class="ajuda">Cada criativo tem, ao lado: <b>editar</b>, <b>refazer</b>, <b>+4 semelhantes</b> (mesma ideia, visual bem diferente) e <b>baixar</b> (feed e stories).</p>
+    <p class="ajuda">Ao lado de cada criativo: <b>editar</b>, <b>refazer</b> (dá para dizer o que mudar), <b>+4</b> (2 com o mesmo design e copy nova, 2 com a mesma copy em outro design), <b>baixar</b> e 👍 👎, que ensinam a fábrica o seu gosto.</p>
   </aside>
 
   <main id="tela" class="tela">
@@ -65,6 +72,7 @@
         <label class="linha-tam">Tamanho <input type="range" id="edTam" min="40" max="220" value="100"><span id="edTamV">100%</span></label>
         <button id="edLugar" class="btn-t">Voltar este ao lugar</button>
       </div>
+      <div id="edAvisos" class="ed-avisos" hidden></div>
       <div id="edCampos" class="ed-campos"></div>
       <div class="ed-legenda">
         <div class="rot">Legenda <small>vai no Meta, fora da arte</small></div>
@@ -88,14 +96,69 @@
     </div>
   </div>
 
+  <div id="fichaModal" class="ctx-modal" hidden>
+    <div class="ctx-caixa ficha-caixa">
+      <div class="ctx-topo"><b>Ficha do que está sendo anunciado</b><button id="fcFechar" class="btn-t">Fechar</button></div>
+      <p class="ctx-ajuda">Só fatos confirmados. A ficha vai junto em todo pedido em que estiver escolhida; o que faltar, o Claude marca [A COMPLETAR] em vez de inventar.</p>
+      <div class="ficha-form">
+        <label class="largo">O que é<input data-k="nome" placeholder="Ex.: Guerrilha 6"></label>
+        <label>Tipo<select data-k="tipo"><option>Evento pago</option><option>Evento gratuito</option><option>Aula gratuita</option><option>Produto</option><option>Mentoria</option><option>Outro</option></select></label>
+        <label>Para quem é<select data-k="publico"><option>Nutris que já atendem</option><option>Recém-formadas e quem está começando</option><option>As duas</option></select></label>
+        <label class="largo">Quando<input data-k="quando" placeholder="Ex.: sábado, 23/01, das 8h às 17h, ao vivo e online"></label>
+        <label class="largo">Tema<input data-k="tema" placeholder="O assunto central, em uma frase"></label>
+        <label class="largo">O que a pessoa leva<textarea data-k="leva" rows="2" placeholder="Ex.: sai com o plano de captação do ano montado"></textarea></label>
+        <label>Destino do clique<input data-k="destino" placeholder="Ex.: página de inscrição"></label>
+        <label>Código para os arquivos<input data-k="codigo" placeholder="Ex.: guerrilha6"></label>
+        <label class="largo">Preço e condição <small>só vai na legenda</small><input data-k="preco" placeholder="Ex.: R$ 97 no 1º lote, até 10/01"></label>
+        <label class="largo">Observações<textarea data-k="obs" rows="2" placeholder="O que mais o Claude precisa saber"></textarea></label>
+      </div>
+      <div class="ctx-acoes"><button id="fcApagar" class="btn-t">Apagar ficha</button><span></span><button id="fcSalvar" class="principal">Salvar</button></div>
+    </div>
+  </div>
+
+  <div id="modeloModal" class="ctx-modal" hidden>
+    <div class="ctx-caixa modelo-caixa">
+      <div class="ctx-topo"><b id="mdNome"></b><button id="mdFechar" class="btn-t">Fechar</button></div>
+      <p class="ctx-ajuda" id="mdDesc"></p>
+      <div class="md-corpo">
+        <div class="md-previas" id="mdPrevias"></div>
+        <div class="md-campos"><div class="rot">O que o Claude preenche</div><ul id="mdCampos"></ul></div>
+      </div>
+      <div class="ctx-acoes" id="mdAcoes"></div>
+    </div>
+  </div>
+
+  <div id="novoModal" class="ctx-modal" hidden>
+    <div class="ctx-caixa modelo-caixa">
+      <div class="ctx-topo"><b id="nmTitulo">Novo modelo</b><button id="nmFechar" class="btn-t">Fechar</button></div>
+      <div id="nmPasso1" class="nm-passo">
+        <p class="ctx-ajuda">Descreva o anúncio como você imagina: o que aparece na arte e para que serve. Se tiver um print de referência, anexe. O Claude desenha o modelo na identidade do Front, e você ajusta até ficar bom.</p>
+        <textarea id="nmDesc" rows="6" placeholder="Ex.: print de uma planilha de controle de pacientes, com 5 linhas e uma coluna de status colorida; a manchete fica em cima e uma linha de apoio embaixo."></textarea>
+        <label class="nm-arq">Imagem de referência <small>opcional</small><input type="file" id="nmImg" accept="image/*"></label>
+      </div>
+      <div id="nmPasso2" class="md-corpo" hidden>
+        <div class="md-previas" id="nmPrevias"></div>
+        <div class="md-campos">
+          <p class="ctx-ajuda" id="nmDescModelo"></p>
+          <div class="rot">O que o Claude preenche</div><ul id="nmCamposModelo"></ul>
+          <div class="rot">Quer mudar algo?</div>
+          <textarea id="nmAjuste" rows="3" placeholder="Ex.: a manchete maior e o print mais para baixo."></textarea>
+        </div>
+      </div>
+      <div class="ctx-acoes"><span id="nmMsg"></span><button id="nmAjustar" class="btn-t" hidden>Ajustar</button><button id="nmCriar" class="principal">Criar com o Claude</button></div>
+    </div>
+  </div>
+
+  <div id="pop" class="pop" hidden></div>
+
   <div id="boasVindas" class="bv-fundo" hidden>
     <div class="bv-caixa">
       <h1>Bem-vindo à fábrica de criativos</h1>
       <p class="bv-sub">Anúncios estáticos do Front, sempre na identidade da marca, feitos com o seu Claude.</p>
       <ol class="bv-passos">
-        <li><span>1</span><div><b>Peça</b>Escreva o que quer na lateral. Se quiser, marque estilos; sem marcar, o Claude escolhe. Saem 4 criativos, cada um com um ângulo.</div></li>
-        <li><span>2</span><div><b>Abra galhos</b>Ao lado de cada criativo: <i>Editar</i> (texto, posição, tamanho), <i>Refazer</i> e <i>+4</i>, que cria 4 bem diferentes com a mesma ideia, saindo daquele. Dá para ir abrindo sem limite.</div></li>
-        <li><span>3</span><div><b>Baixe</b><i>Baixar</i> salva o PNG de feed e de stories na pasta Downloads. A legenda para o Meta está no editor, com botão de copiar.</div></li>
+        <li><span>1</span><div><b>Peça</b>Escolha a ficha do que está sendo anunciado (data, tema, preço: os fatos confirmados) e a fase da campanha, e escreva o pedido. Se quiser, marque estilos; a lupa mostra cada modelo. Saem 4 criativos, cada um com uma ideia, já conferidos por um revisor.</div></li>
+        <li><span>2</span><div><b>Abra galhos</b>Ao lado de cada criativo: <i>Editar</i>, <i>Refazer</i> (dá para dizer o que mudar) e <i>+4</i>: 2 com o mesmo design e copy nova, 2 com a mesma copy em outro design. O ⚠ mostra o que o revisor apontou.</div></li>
+        <li><span>3</span><div><b>Ensine e baixe</b>👍 e 👎 e as suas correções no editor ensinam a fábrica o seu gosto. <i>Baixar os 👍</i>, no topo, salva todos os aprovados em PNG e um arquivo com as legendas.</div></li>
       </ol>
       <div class="bv-ctx" id="bvCtx"></div>
       <button id="bvComecar" class="principal">Começar</button>

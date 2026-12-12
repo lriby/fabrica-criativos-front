@@ -398,16 +398,16 @@ const meme = {
   id: "meme",
   nome: "Meme",
   descricao:
-    "Formato de meme de texto ('Ninguém: / Nutri às 23h: ...'), fundo branco, com um emoji de reação. Humor leve sobre uma situação que toda nutri vive.",
+    "Meme de texto com fundo branco: uma ou duas linhas de situação e o desfecho, com um emoji de reação. Humor leve sobre uma situação que toda nutri vive. Evite formatos gastos ('Ninguém: / Absolutamente ninguém:').",
   campos: [
-    { id: "setup", rotulo: "Começo", tipo: "linhas", dica: "1 a 2 linhas curtas, ex.: Ninguém: / Absolutamente ninguém:" },
+    { id: "setup", rotulo: "Começo", tipo: "linhas", dica: "1 a 2 linhas curtas que montam a situação, ex.: Paciente às 9h: quanto custa? / A nutri às 18h:" },
     { id: "punch", rotulo: "Desfecho", dica: "até 16 palavras; *trecho* com tarja verde" },
     { id: "emoji", rotulo: "Emoji", dica: "um emoji" },
     { id: "rodapeTexto", rotulo: "Linha final", dica: "opcional, uma linha curta que liga o meme ao Front" },
   ],
   exemplo: {
-    setup: "Ninguém:\nAbsolutamente ninguém:",
-    punch: "A secretária às 18h01: *'amanhã eu respondo essa paciente'*",
+    setup: "Paciente às 9h: quanto custa a consulta?\nA nutri às 18h:",
+    punch: "*'Oi! Desculpa a demora, foi uma correria'*",
     emoji: "🫠",
     rodapeTexto: "Paciente que espera, procura outra nutri.",
   },
@@ -503,7 +503,149 @@ const carrossel = {
   },
 };
 
-export const MODELOS = [whatsapp, comparacao, notas, post, frase, ranking, enquete, mentores, ingresso, meme, resultado, carrossel];
+
+const agenda = {
+  id: "agenda",
+  nome: "Agenda do dia",
+  descricao:
+    "Print do app de agenda do celular com os horários de um dia. Bom para mostrar buracos na agenda, a rotina de quem só atende ou o dia de quem se organizou. Os itens são tipos de atendimento (Retorno, Avaliação), nunca nome de paciente.",
+  campos: [
+    { id: "titulo", rotulo: "Manchete", dica: "até 10 palavras; *trecho* verde" },
+    { id: "dia", rotulo: "Dia", dica: "ex.: Terça, 14" },
+    { id: "horarios", rotulo: "Horários", tipo: "linhas", dica: "4 a 7 linhas 'HH:MM | o que é'; escreva 'livre' para horário vazio; termine com * o horário destacado" },
+    { id: "apoio", rotulo: "Apoio", dica: "opcional, uma linha" },
+    { id: "selo", rotulo: "Selo", dica: "opcional" },
+  ],
+  exemplo: {
+    titulo: "Terça com *mais buraco* do que paciente?",
+    dia: "Terça, 14",
+    horarios: "08:00 | Retorno\n09:00 | livre\n10:00 | livre\n11:00 | Avaliação\n14:00 | livre\n15:00 | Retorno*",
+    apoio: "Buraco na agenda quase sempre começa no WhatsApp.",
+    selo: "",
+  },
+  render(c, ctx) {
+    const rows = linhas(c.horarios).map((l) => {
+      const hot = l.endsWith("*");
+      const [h, o] = l.replace(/\*$/, "").split("|").map((p) => p.trim());
+      const livre = !o || /^livre$/i.test(o);
+      return `<div class="h ${livre ? "livre" : ""} ${hot ? "hot" : ""}"><span class="hora">${esc(h)}</span><div class="ev">${livre ? "livre" : fmt(o)}</div></div>`;
+    });
+    return `
+      <div class="art">
+        ${el(ctx, "titulo", fmt(c.titulo), "titulo", "h1", `font-size:${porTamanho(c.titulo, 100, 74, 25, 70)}px`)}
+        ${el(ctx, "horarios", `<div class="cal-topo"><span>‹ Agenda</span><b>${esc(c.dia || "Hoje")}</b></div>${rows.join("")}`, "cal")}
+        ${c.apoio ? el(ctx, "apoio", fmt(c.apoio), "apoio", "p") : ""}
+        ${rodape(ctx, c)}
+      </div>`;
+  },
+};
+
+const busca = {
+  id: "busca",
+  nome: "Barra de pesquisa",
+  descricao:
+    "Barra de pesquisa com as sugestões que aparecem enquanto se digita. Mostra o que a paciente (ou a nutri) pesquisa. Bom para dor e curiosidade. Sugestões curtas e com cara de busca de verdade, em minúsculas.",
+  campos: [
+    { id: "titulo", rotulo: "Manchete", dica: "até 10 palavras; *trecho* verde" },
+    { id: "busca", rotulo: "O que está digitado", dica: "até 5 palavras, em minúsculas" },
+    { id: "sugestoes", rotulo: "Sugestões", tipo: "linhas", dica: "3 a 5, começando pelo que está digitado; termine com * a sugestão destacada" },
+    { id: "apoio", rotulo: "Apoio", dica: "opcional, uma linha" },
+    { id: "selo", rotulo: "Selo", dica: "opcional" },
+  ],
+  exemplo: {
+    titulo: "O que a paciente pesquisa *antes de te chamar.*",
+    busca: "nutricionista perto de",
+    sugestoes: "nutricionista perto de mim\nnutricionista perto de mim online\nnutricionista perto de mim preço*\nnutricionista perto de mim que atende sábado",
+    apoio: "Quem aparece nessa busca não depende de seguidor.",
+    selo: "",
+  },
+  render(c, ctx) {
+    const dig = String(c.busca || "").trim();
+    const lupa = '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>';
+    const sugs = linhas(c.sugestoes).map((l) => {
+      const hot = l.endsWith("*");
+      const t = l.replace(/\*$/, "");
+      const resto = dig && t.toLowerCase().startsWith(dig.toLowerCase()) ? `${esc(t.slice(0, dig.length))}<b>${esc(t.slice(dig.length))}</b>` : `<b>${esc(t)}</b>`;
+      return `<div class="sug ${hot ? "hot" : ""}">${lupa}<span>${resto}</span></div>`;
+    });
+    return `
+      <div class="art">
+        ${el(ctx, "titulo", fmt(c.titulo), "titulo", "h1", `font-size:${porTamanho(c.titulo, 100, 74, 25, 70)}px`)}
+        ${el(ctx, "sugestoes", `<div class="campo">${lupa}<span>${esc(dig)}<i class="cursor"></i></span></div><div class="lista">${sugs.join("")}</div>`, "caixa")}
+        ${c.apoio ? el(ctx, "apoio", fmt(c.apoio), "apoio", "p") : ""}
+        ${rodape(ctx, c)}
+      </div>`;
+  },
+};
+
+const caixinha = {
+  id: "caixinha",
+  nome: "Caixinha de perguntas",
+  descricao:
+    "Figurinha de caixinha de perguntas dos stories, com a pergunta de uma seguidora e a resposta em letra grande embaixo. Bom para objeções e quebra de crença. A pergunta soa como mensagem de verdade, informal e em minúsculas.",
+  campos: [
+    { id: "pergunta", rotulo: "Pergunta", dica: "até 14 palavras, informal, em minúsculas" },
+    { id: "resposta", rotulo: "Resposta", dica: "até 20 palavras; *trecho* verde" },
+    { id: "selo", rotulo: "Selo", dica: "opcional" },
+  ],
+  exemplo: {
+    pergunta: "preciso de muito seguidor pra ter paciente?",
+    resposta: "Não. O Instagram é *só um dos canais.* Tem outros treze.",
+    selo: "",
+  },
+  render(c, ctx) {
+    return `
+      <div class="art">
+        <div class="progresso"><i></i><i></i><i></i></div>
+        <div class="usuario"><b>NNF</b>nutrinofront <span>· agora</span></div>
+        ${el(ctx, "pergunta", `<div class="cx-topo">Faça uma pergunta</div><div class="cx-q">${esc(c.pergunta)}</div>`, "cx")}
+        ${el(ctx, "resposta", fmt(c.resposta), "resposta", "p", `font-size:${porTamanho(c.resposta, 96, 70, 25, 100)}px`)}
+        ${rodape(ctx, c)}
+      </div>`;
+  },
+};
+
+const INICIAIS = ["AC", "JM", "RF", "LS", "BP", "CT", "MV", "DS", "GA", "PR"];
+const encontro = {
+  id: "encontro",
+  nome: "Encontro ao vivo",
+  descricao:
+    "Tela de chamada de vídeo de um encontro da mentoria: quadrados com as iniciais da turma, quem fala em destaque com borda verde e a legenda ao vivo do que está sendo dito. Mostra a mentoria por dentro. A fala é de um mentor, curta e com cara de fala de verdade.",
+  campos: [
+    { id: "titulo", rotulo: "Manchete", dica: "até 10 palavras; *trecho* verde" },
+    { id: "tema", rotulo: "Barra de cima", dica: "ex.: Encontro da mentoria · Captação" },
+    { id: "quem", rotulo: "Quem fala", dica: "Lucas Ribeiro, Vini Borges ou Filipe Testoni" },
+    { id: "fala", rotulo: "Legenda ao vivo", dica: "até 18 palavras; *trecho* verde" },
+    { id: "selo", rotulo: "Selo", dica: "opcional" },
+  ],
+  exemplo: {
+    titulo: "Toda quarta, *a turma abre o consultório.*",
+    tema: "Encontro da mentoria · Captação",
+    quem: "Vini Borges",
+    fala: "Antes de pensar em canal novo, me diz: de onde veio a última paciente?",
+    selo: "",
+  },
+  render(c, ctx) {
+    const quem = c.quem || "Vini Borges";
+    const ini = quem.split(" ").map((p) => p[0]).slice(0, 2).join("");
+    const tiles = INICIAIS.slice(0, 8).map((i) => `<div class="tile"><span>${i}</span></div>`).join("");
+    return `
+      <div class="art">
+        ${el(ctx, "titulo", fmt(c.titulo), "titulo", "h1", `font-size:${porTamanho(c.titulo, 96, 72, 25, 70)}px`)}
+        ${el(
+          ctx,
+          "fala",
+          `<div class="tv-topo"><span class="aovivo">AO VIVO</span><span>${esc(c.tema)}</span></div>
+          <div class="grade"><div class="tile fala-on"><span>${esc(ini)}</span><b>${esc(quem)}</b></div>${tiles}</div>
+          <div class="cc">${fmt(c.fala)}</div>`,
+          "tv"
+        )}
+        ${rodape(ctx, c)}
+      </div>`;
+  },
+};
+
+export const MODELOS = [whatsapp, comparacao, notas, post, frase, ranking, enquete, mentores, ingresso, meme, resultado, carrossel, agenda, busca, caixinha, encontro];
 export const MODELO = Object.fromEntries(MODELOS.map((m) => [m.id, m]));
 
 export function totalPaginas(cri) {
@@ -518,3 +660,92 @@ export function desenhar(cri, { formato = "feed", pagina = 0, base = "/" } = {})
   const ctx = { ajustes: (cri.ajustes || {})[`${fmtFinal}:${pagina}`] || {}, pagina, base };
   return `<div class="peca m-${m.id} ${fmtFinal}">${m.render(cri.campos || {}, ctx)}</div>`;
 }
+
+
+// ---------------------------------------------------------------- modelos criados na tela
+// Ficam em "Fábrica de Criativos/modelos/<id>.json" (só no Mac de quem criou): campos + desenho em HTML com marcações:
+// {{campo}} texto com destaque · {{linhas:campo}} uma <div class="linha"> por linha · {{img:campo}} foto · {{tam:campo:G:P}} tamanho
+// de fonte pelo comprimento · {{se:campo}}...{{/se}} só se preenchido · {{rodape}} {{rodape:preto}} {{rodape:claro}} {{logo}} {{selo}} {{hoje}}
+// Elemento editável no editor = data-campo="campo" (o ajuste de posição entra no style dele).
+
+const CAMPO_OK = /^[a-z][a-zA-Z0-9]{0,30}$/;
+
+export function limparHtml(h) {
+  return String(h || "")
+    .replace(/<\s*(script|iframe|object|embed|style|form)\b[\s\S]*?<\/\s*\1\s*>/gi, "")
+    .replace(/<\/?\s*(script|iframe|object|embed|link|meta|style|base|form)\b[^>]*>/gi, "")
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/\s(src|href)\s*=\s*("|')\s*(javascript:|https?:|\/\/)[^"']*\2/gi, "");
+}
+
+export function prefixarCss(css, id) {
+  const pre = `.m-${id}`;
+  return String(css || "")
+    .replace(/<\/?style[^>]*>/gi, "")
+    .replace(/@import[^;]*;/gi, "")
+    .replace(/url\(\s*['"]?\s*(https?:|javascript:|\/\/)[^)]*\)/gi, "none")
+    .replace(/(^|})\s*([^{}@]+)\{/g, (_, fim, sel) =>
+      `${fim}\n${sel.split(",").map((x) => {
+        x = x.trim();
+        if (/^\.m-[\w-]+/.test(x)) return x.replace(/^\.m-[\w-]+/, pre); // o Claude pode ter usado outro id
+        if (/^\.(stories|feed)\b/.test(x)) return pre + x;
+        return `${pre} ${x}`;
+      }).join(", ")} {`);
+}
+
+function desenhoDoModelo(d) {
+  const html = limparHtml(d.html);
+  return (c, ctx) => {
+    let h = html.replace(/{{\s*se:(\w+)\s*}}([\s\S]*?){{\s*\/se\s*}}/g, (_, k, dentro) => (String(c[k] ?? "").trim() ? dentro : ""));
+    h = h.replace(/{{\s*([\w-]+)(?::([\w-]+))?(?::(\d+))?(?::(\d+))?\s*}}/g, (m, a, b, g, p) => {
+      if (a === "rodape") return rodape(ctx, c, b === "preto" ? "-preto" : b === "claro" ? "-claro" : "");
+      if (a === "logo") return logo(ctx, b === "preto" ? "-preto" : b === "claro" ? "-claro" : "");
+      if (a === "selo" && !b) return selo(ctx, c);
+      if (a === "hoje") return hoje().curta;
+      if (a === "linhas" && b) return linhas(c[b]).map((l) => `<div class="linha">${fmt(l)}</div>`).join("");
+      if (a === "img" && b) return c[b] ? `<img src="${esc(c[b])}">` : `<span class="falta">foto</span>`;
+      if (a === "tam" && b) return String(porTamanho(c[b], Number(g) || 120, Number(p) || 80));
+      if (!b && d.campos.some((f) => f.id === a)) return fmt(c[a]);
+      return m;
+    });
+    // posição e tamanho que quem usa ajustou no editor entram no style do elemento editável
+    return h.replace(/<([a-z0-9]+)\b([^>]*\sdata-campo="([\w-]+)"[^>]*)>/gi, (tag, nome, attrs, k) => {
+      const a = (ctx.ajustes || {})[k];
+      if (!a) return tag;
+      const t = `transform:translate(${a.dx || 0}px,${a.dy || 0}px) scale(${a.escala || 1});`;
+      return /\sstyle\s*=\s*"/i.test(attrs) ? `<${nome}${attrs.replace(/\sstyle\s*=\s*"/i, ` style="${t}`)}>` : `<${nome}${attrs} style="${t}">`;
+    });
+  };
+}
+
+// Confere e arruma uma definição vinda do Claude; devolve null se não der para usar
+export function conferirDefinicao(d) {
+  if (!d || typeof d !== "object") return null;
+  const id = String(d.id || d.nome || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30);
+  if (!id || !Array.isArray(d.campos) || !d.html) return null;
+  const campos = d.campos
+    .filter((f) => f && CAMPO_OK.test(f.id))
+    .map((f) => ({
+      id: f.id,
+      rotulo: String(f.rotulo || f.id),
+      ...(f.dica ? { dica: String(f.dica) } : {}),
+      ...(["linhas", "escolha", "imagem"].includes(f.tipo) ? { tipo: f.tipo } : {}),
+      ...(f.tipo === "escolha" && Array.isArray(f.opcoes) ? { opcoes: f.opcoes.map(String) } : {}),
+    }));
+  if (!campos.length) return null;
+  const exemplo = Object.fromEntries(campos.filter((f) => f.tipo !== "imagem").map((f) => [f.id, String(d.exemplo?.[f.id] ?? "")]));
+  return { id, nome: String(d.nome || id), descricao: String(d.descricao || ""), campos, exemplo, html: limparHtml(d.html), css: String(d.css || ""), extra: true };
+}
+
+// Troca os modelos criados na tela pelos da lista (os 16 de fábrica não mudam)
+export function definirExtras(defs = []) {
+  for (let i = MODELOS.length - 1; i >= 0; i--) if (MODELOS[i].extra) { delete MODELO[MODELOS[i].id]; MODELOS.splice(i, 1); }
+  for (const d of defs) {
+    const m = conferirDefinicao(d);
+    if (!m || MODELO[m.id]) continue;
+    m.render = desenhoDoModelo(m);
+    MODELOS.push(m);
+    MODELO[m.id] = m;
+  }
+}
+export const cssDosExtras = (defs = []) => defs.map((d) => prefixarCss(d.css, conferirDefinicao(d)?.id || "x")).join("\n");

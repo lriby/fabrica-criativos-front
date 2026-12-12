@@ -240,3 +240,68 @@
 .m-carrossel .final .fecho em { color: #0B0B0B; font-style: italic; text-decoration: underline; text-decoration-thickness: 6px; text-underline-offset: 12px; }
 .m-carrossel .final .selo { background: #0B0B0B; color: var(--neon); }
 .m-carrossel .final .logo img { filter: brightness(0); }
+
+/* 13. Agenda do dia */
+.m-agenda .art { background: radial-gradient(circle at 15% 85%, rgba(183,255,6,.14), transparent 55%), var(--bg); }
+.m-agenda .cal { margin: auto 0; background: #fff; color: #1c1c1e; font-family: var(--ios); border-radius: 40px; padding: 30px 40px 26px; box-shadow: 0 40px 90px rgba(0,0,0,.6); }
+.m-agenda .cal-topo { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 20px; border-bottom: 2px solid #eee; }
+.m-agenda .cal-topo span { color: #ff3b30; font-size: 32px; font-weight: 500; }
+.m-agenda .cal-topo b { font-size: 44px; font-weight: 700; }
+.m-agenda .h { display: flex; align-items: center; gap: 28px; padding: 14px 0; border-bottom: 1px solid #f0f0f0; }
+.m-agenda .h:last-child { border-bottom: 0; }
+.m-agenda .hora { width: 120px; font-size: 30px; color: #8e8e93; font-variant-numeric: tabular-nums; }
+.m-agenda .ev { flex: 1; font-size: 36px; font-weight: 600; padding: 16px 24px; border-radius: 16px; background: #eef1f4; border-left: 8px solid #8e9aa6; }
+.m-agenda .h.livre .ev { background: none; border: 3px dashed #d6d6da; color: #b0b0b5; font-weight: 500; }
+.m-agenda .h.hot .ev { background: var(--neon); border-left-color: #0B0B0B; color: #0B0B0B; }
+.m-agenda .ev em { color: inherit; }
+.m-agenda .apoio { color: var(--muted); font-size: 38px; margin-top: 44px; }
+.m-agenda .cal { margin-bottom: 0; }
+.m-agenda.stories .cal { padding: 40px 44px 34px; }
+.m-agenda.stories .h { padding: 20px 0; }
+
+/* 14. Barra de pesquisa */
+.m-busca .art { background: radial-gradient(circle at 85% 20%, rgba(183,255,6,.14), transparent 55%), var(--bg); }
+.m-busca .caixa { margin: auto 0 0; background: #fff; color: #202124; font-family: var(--ios); border-radius: 44px; box-shadow: 0 40px 90px rgba(0,0,0,.6); overflow: hidden; }
+.m-busca svg { width: 40px; height: 40px; fill: none; stroke: #9aa0a6; stroke-width: 2.4; flex: none; }
+.m-busca .campo { display: flex; align-items: center; gap: 26px; padding: 40px 44px; font-size: 50px; border-bottom: 2px solid #ececec; }
+.m-busca .cursor { display: inline-block; width: 3px; height: 46px; background: #1a73e8; margin-left: 4px; vertical-align: -8px; }
+.m-busca .lista { padding: 12px 0 20px; }
+.m-busca .sug { display: flex; align-items: center; gap: 26px; padding: 26px 44px; font-size: 44px; line-height: 1.2; color: #3c4043; }
+.m-busca .sug b { font-weight: 700; color: #202124; }
+.m-busca .sug.hot { background: var(--neon); }
+.m-busca .sug.hot svg { stroke: #0B0B0B; }
+.m-busca .apoio { color: var(--muted); font-size: 38px; margin-top: 44px; }
+
+/* 15. Caixinha de perguntas */
+.m-caixinha .art { background:
+  radial-gradient(circle at 20% 15%, rgba(183,255,6,.35), transparent 45%),
+  radial-gradient(circle at 85% 70%, rgba(120,120,120,.5), transparent 55%),
+  linear-gradient(160deg, #2b2f24, #0B0B0B 70%); justify-content: center; }
+.m-caixinha .progresso { position: absolute; top: 34px; left: 40px; right: 40px; display: flex; gap: 8px; }
+.m-caixinha .progresso i { flex: 1; height: 6px; border-radius: 9px; background: rgba(255,255,255,.35); }
+.m-caixinha .progresso i:first-child { background: #fff; }
+.m-caixinha .usuario { position: absolute; top: 64px; left: 40px; display: flex; align-items: center; gap: 16px; font-weight: 600; font-size: 28px; }
+.m-caixinha .usuario b { width: 64px; height: 64px; border-radius: 50%; background: #0B0B0B; border: 3px solid var(--neon); display: grid; place-items: center; font-family: var(--cond); font-weight: 900; color: var(--neon); font-size: 26px; }
+.m-caixinha .usuario span { color: rgba(255,255,255,.7); font-weight: 500; }
+.m-caixinha.stories .progresso { top: 200px; }
+.m-caixinha.stories .usuario { top: 230px; }
+.m-caixinha .cx { width: 820px; align-self: center; background: #fff; color: #111; border-radius: 40px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.5); text-align: center; margin-top: 60px; }
+.m-caixinha .cx-topo { background: linear-gradient(90deg, #0B0B0B, #3a4a12); color: #fff; font-family: var(--ios); font-weight: 600; font-size: 34px; padding: 26px; }
+.m-caixinha .cx-q { font-family: var(--ios); font-size: 46px; font-weight: 600; line-height: 1.2; padding: 44px 50px 50px; }
+.m-caixinha .resposta { font-family: var(--serif); line-height: 1.04; margin-top: 70px; }
+.m-caixinha .resposta em { font-style: italic; }
+.m-caixinha .rodape { margin-top: 60px; }
+
+/* 16. Encontro ao vivo */
+.m-encontro .tv { margin: auto 0; background: #161616; border-radius: 34px; padding: 22px; box-shadow: 0 40px 90px rgba(0,0,0,.6); border: 2px solid #2a2a2a; }
+.m-encontro .tv-topo { display: flex; align-items: center; gap: 20px; font-size: 26px; color: var(--muted); padding: 4px 6px 20px; }
+.m-encontro .aovivo { background: #e0322b; color: #fff; font-weight: 600; font-size: 22px; letter-spacing: .1em; padding: 6px 14px; border-radius: 8px; }
+.m-encontro .grade { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.m-encontro .tile { aspect-ratio: 4 / 3; background: #262626; border-radius: 16px; display: grid; place-items: center; position: relative; }
+.m-encontro .tile span { width: 76px; height: 76px; border-radius: 50%; background: #3a3a3a; color: #cfcfcf; display: grid; place-items: center; font-weight: 600; font-size: 28px; }
+.m-encontro .tile.fala-on { grid-column: span 2; grid-row: span 2; background: #1f2614; outline: 6px solid var(--neon); outline-offset: -6px; }
+.m-encontro .tile.fala-on span { width: 150px; height: 150px; font-size: 58px; background: var(--neon); color: #0B0B0B; font-family: var(--cond); font-weight: 900; }
+.m-encontro .tile b { position: absolute; left: 18px; bottom: 14px; font-size: 26px; font-weight: 600; background: rgba(0,0,0,.6); padding: 4px 12px; border-radius: 8px; }
+.m-encontro .cc { margin: 20px 4px 4px; background: #000; border-radius: 14px; padding: 22px 28px; font-size: 38px; line-height: 1.25; font-weight: 500; }
+.m-encontro.stories .tv { padding: 26px; }
+.m-encontro.stories .grade { grid-template-columns: repeat(3, 1fr); }

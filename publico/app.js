@@ -1,5 +1,6 @@
 // Tela da fábrica: quadro em árvore (pedido → 4 criativos → 4 semelhantes → ...) e editor.
-import { MODELOS, MODELO, desenhar, totalPaginas } from "./modelos.js";
+import { MODELOS, MODELO, desenhar, totalPaginas, definirExtras, cssDosExtras } from "./modelos.js";
+import { revisar } from "./revisor.js";
 
 const $ = (s) => document.querySelector(s);
 const uid = () => crypto.randomUUID();
@@ -36,18 +37,48 @@ function avisar(txt, ms = 3500, acao) {
 // ---------------------------------------------------------------- lateral
 
 const escolhidos = new Set();
-$("#estilos").innerHTML = MODELOS.map((m) => `<button data-id="${m.id}" title="${esc(m.descricao)}">${esc(m.nome)}</button>`).join("");
+const LUPA = '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>';
+function montarEstilos() {
+  for (const e of [...escolhidos]) if (!MODELO[e]) escolhidos.delete(e);
+  $("#estilos").innerHTML =
+    MODELOS.map((m) => `<span class="chip ${escolhidos.has(m.id) ? "on" : ""}"><button data-id="${m.id}">${esc(m.nome)}</button><button class="lupa" data-ver="${m.id}" title="Ver o modelo">${LUPA}</button></span>`).join("") +
+    `<button class="novo-modelo" data-novo="1">+ Novo modelo</button>`;
+}
 $("#estilos").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
-  b.classList.toggle("on");
-  b.classList.contains("on") ? escolhidos.add(b.dataset.id) : escolhidos.delete(b.dataset.id);
+  if (b.dataset.ver) return verModelo(b.dataset.ver);
+  if (b.dataset.novo) return abrirNovoModelo();
+  escolhidos.has(b.dataset.id) ? escolhidos.delete(b.dataset.id) : escolhidos.add(b.dataset.id);
+  b.parentElement.classList.toggle("on", escolhidos.has(b.dataset.id));
 });
+
+// fase da campanha: muda o jeito de escrever (público frio, remarketing, última chamada, coringa)
+const FASES = {
+  captacao: ["Captação", "Público frio: quem ainda não conhece o Front."],
+  remarketing: ["Remarketing", "Quem já viu ou se inscreveu e não avançou."],
+  ultima: ["Última chamada", "Últimos dias: urgência real, sem drama."],
+  coringa: ["Coringa", "Serve para qualquer fase: arte sem data nem preço."],
+};
+let fase = FASES[localStorage.getItem("fabrica-fase")] ? localStorage.getItem("fabrica-fase") : "captacao";
+function mostrarFase() {
+  $("#fases").innerHTML = Object.entries(FASES).map(([k, [nome]]) => `<button data-fase="${k}" class="${k === fase ? "on" : ""}">${nome}</button>`).join("");
+  $("#faseAjuda").textContent = FASES[fase][1];
+}
+$("#fases").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-fase]");
+  if (!b) return;
+  fase = b.dataset.fase;
+  localStorage.setItem("fabrica-fase", fase);
+  mostrarFase();
+});
+mostrarFase();
 
 $("#criar").addEventListener("click", () => {
   const prompt = $("#prompt").value.trim();
   if (!prompt) return $("#prompt").focus();
-  const ped = { id: uid(), tipo: "pedido", pai: null, prompt, estilos: [...escolhidos], criado: Date.now() };
+  const ficha = fichas.find((f) => f.id === fichaAtual);
+  const ped = { id: uid(), tipo: "pedido", pai: null, prompt, estilos: [...escolhidos], fase, ficha: ficha ? { ...ficha } : null, criado: Date.now() };
   quadro.nos.push(ped);
   gerar(ped.id, { modo: "pedido", pedido: ped });
   $("#prompt").value = "";
@@ -72,7 +103,7 @@ const pedidoDe = (no) => {
 const filhos = (id) => quadro.nos.filter((n) => n.pai === id);
 
 async function gerar(paiId, corpo) {
-  const espera = [0, 1, 2, 3].map(() => ({ id: uid(), tipo: "carregando", pai: paiId }));
+  const espera = [0, 1, 2, 3].map(() => ({ id: uid(), tipo: "carregando", pai: paiId, inicio: Date.now() }));
   quadro.nos.push(...espera);
   desenharQuadro();
   try {
@@ -80,7 +111,7 @@ async function gerar(paiId, corpo) {
     const d = await r.json();
     if (!r.ok) throw new Error(d.erro || "Erro ao criar.");
     quadro.nos = quadro.nos.filter((n) => !espera.includes(n));
-    for (const c of d.criativos) quadro.nos.push({ ...c, tipo: "criativo", pai: paiId, criado: Date.now() });
+    for (const c of d.criativos) quadro.nos.push({ ...c, variacao: c.tipo || "", tipo: "criativo", pai: paiId, criado: Date.now() });
     if (d.faltaram) avisar(`${d.faltaram === 1 ? "1 criativo veio" : `${d.faltaram} criativos vieram`} com defeito e ficou de fora. Use +4 para pedir mais.`, 7000);
   } catch (e) {
     quadro.nos = quadro.nos.filter((n) => !espera.includes(n));
@@ -90,15 +121,15 @@ async function gerar(paiId, corpo) {
   salvar();
 }
 
-async function refazer(no) {
+async function refazer(no, direcao = "") {
   ocupados.add(no.id);
   desenharQuadro();
   try {
-    const r = await fetch("/api/gerar", { method: "POST", body: JSON.stringify({ modo: "refazer", pedido: pedidoDe(no), base: no }) });
+    const r = await fetch("/api/gerar", { method: "POST", body: JSON.stringify({ modo: "refazer", pedido: pedidoDe(no), base: no, direcao }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.erro || "Erro ao refazer.");
     const novo = d.criativos[0];
-    Object.assign(no, { estilo: novo.estilo, angulo: novo.angulo, ideia: novo.ideia, legenda: novo.legenda, campos: { ...fotosDe(no), ...novo.campos }, ajustes: {} });
+    Object.assign(no, { estilo: novo.estilo, angulo: novo.angulo, ideia: novo.ideia, legenda: novo.legenda, campos: { ...fotosDe(no), ...novo.campos }, ajustes: {}, voto: 0 });
   } catch (e) {
     avisar(e.message, 6000);
   }
@@ -145,32 +176,131 @@ function apagar(no) {
 
 // ---------------------------------------------------------------- baixar
 
+// Nome no padrão do lançamento (código da ficha, fase, estilo, código do criativo): o gestor de tráfego sobe com esse
+// nome no Meta e dá para achar de volta qual criativo é qual.
+const slug = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+function nomeBase(no) {
+  const p = pedidoDe(no);
+  return [slug(p?.ficha?.codigo) || "front", p?.fase, no.estilo, no.id.slice(0, 6)].filter(Boolean).join("_");
+}
+
+function salvarArquivo(blob, nome) {
+  const url = URL.createObjectURL(blob);
+  Object.assign(document.createElement("a"), { href: url, download: nome }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+async function baixarArquivos(no) {
+  const nome = nomeBase(no);
+  const lista = no.estilo === "carrossel"
+    ? Array.from({ length: totalPaginas(no) }, (_, p) => ({ formato: "feed", pagina: p, arq: `${nome}_card${p + 1}_1080x1350.png` }))
+    : [{ formato: "feed", pagina: 0, arq: `${nome}_feed_1080x1350.png` }, { formato: "stories", pagina: 0, arq: `${nome}_stories_1080x1920.png` }];
+  for (const it of lista) {
+    const r = await fetch("/api/png", { method: "POST", body: JSON.stringify({ criativo: no, formato: it.formato, pagina: it.pagina }) });
+    if (!r.ok) throw new Error((await r.json()).erro);
+    salvarArquivo(await r.blob(), it.arq);
+  }
+  return lista.length;
+}
+
 async function baixar(no, botao) {
   if (botao) botao.disabled = true;
   avisar("Gerando as imagens…", 60000);
   try {
-    const nome = `front_${no.estilo}_${no.id.slice(0, 6)}`;
-    const lista = no.estilo === "carrossel"
-      ? Array.from({ length: totalPaginas(no) }, (_, p) => ({ formato: "feed", pagina: p, arq: `${nome}_card${p + 1}_1080x1350.png` }))
-      : [{ formato: "feed", pagina: 0, arq: `${nome}_feed_1080x1350.png` }, { formato: "stories", pagina: 0, arq: `${nome}_stories_1080x1920.png` }];
-    for (const it of lista) {
-      const r = await fetch("/api/png", { method: "POST", body: JSON.stringify({ criativo: no, formato: it.formato, pagina: it.pagina }) });
-      if (!r.ok) throw new Error((await r.json()).erro);
-      const url = URL.createObjectURL(await r.blob());
-      const a = Object.assign(document.createElement("a"), { href: url, download: it.arq });
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-    }
-    avisar(`Pronto: ${lista.length} imagens na pasta Downloads.`);
+    avisar(`Pronto: ${await baixarArquivos(no)} imagens na pasta Downloads.`);
   } catch (e) {
     avisar(e.message || "Não consegui gerar a imagem.", 6000);
   }
   if (botao) botao.disabled = false;
 }
 
+// Todos os criativos com 👍 do quadro, mais um arquivo com as legendas (nome do arquivo + legenda)
+async function baixarAprovados() {
+  const lista = quadro.nos.filter((n) => n.tipo === "criativo" && n.voto === 1);
+  if (!lista.length) return avisar("Nenhum criativo com 👍 ainda. Marque os que vão para o Meta.");
+  const b = $("#baixarAprovados");
+  b.disabled = true;
+  try {
+    for (const [i, no] of lista.entries()) {
+      avisar(`Gerando ${i + 1} de ${lista.length}…`, 120000);
+      await baixarArquivos(no);
+    }
+    const txt = lista.map((no) => `${nomeBase(no)}\n${no.legenda || ""}\n`).join("\n");
+    salvarArquivo(new Blob([txt], { type: "text/plain;charset=utf-8" }), `legendas_${new Date().toISOString().slice(0, 10)}.txt`);
+    avisar(`Pronto: ${lista.length === 1 ? "1 criativo" : `${lista.length} criativos`} e o arquivo de legendas na pasta Downloads.`, 6000);
+  } catch (e) {
+    avisar(e.message || "Não consegui gerar as imagens.", 6000);
+  }
+  b.disabled = false;
+}
+$("#baixarAprovados").onclick = baixarAprovados;
+
+// ---------------------------------------------------------------- 👍 👎, avisos do revisor e janelinhas
+
+function votar(no, v) {
+  no.voto = no.voto === v ? 0 : v;
+  desenharQuadro();
+  salvar();
+  const campos = Object.fromEntries(Object.entries(no.campos || {}).filter(([k]) => MODELO[no.estilo]?.campos.find((f) => f.id === k)?.tipo !== "imagem"));
+  fetch("/api/aprendizado", { method: "POST", body: JSON.stringify({ tipo: "voto", id: no.id, voto: no.voto, estilo: no.estilo, ideia: no.ideia, campos }) }).catch(() => {});
+  if (no.voto) avisar(no.voto > 0 ? "Anotado: os próximos puxam mais para esse lado." : "Anotado: os próximos evitam esse caminho.");
+}
+
+const avisosDe = (n) => {
+  const p = pedidoDe(n);
+  return revisar(n, { fase: p?.fase, publico: p?.ficha?.publico });
+};
+
+function abrirPop(ancora, html, montar) {
+  const p = $("#pop");
+  p.innerHTML = html;
+  p.hidden = false;
+  const r = ancora.getBoundingClientRect();
+  p.style.left = Math.max(12, Math.min(innerWidth - p.offsetWidth - 12, r.right + 8)) + "px";
+  p.style.top = Math.max(64, Math.min(innerHeight - p.offsetHeight - 12, r.top)) + "px";
+  montar?.(p);
+}
+const fecharPop = () => ($("#pop").hidden = true);
+document.addEventListener("pointerdown", (e) => {
+  if (!$("#pop").hidden && !e.target.closest("#pop") && !e.target.closest("[data-acao]")) fecharPop();
+});
+
+const ATALHOS = ["Mais curto", "Mais direto", "Mais engraçado", "Outra manchete", "Outro ângulo", "Sem data"];
+function popRefazer(no, botao) {
+  abrirPop(
+    botao,
+    `<b>Refazer este criativo</b><input id="popDir" placeholder="O que mudar? (opcional)">
+     <div class="atalhos">${ATALHOS.map((a) => `<button data-at="${a}">${a}</button>`).join("")}</div>
+     <button class="principal" id="popOk">Refazer</button>`,
+    (p) => {
+      const inp = p.querySelector("#popDir");
+      inp.focus();
+      p.querySelectorAll("[data-at]").forEach((b) => (b.onclick = () => { inp.value = inp.value ? `${inp.value}; ${b.dataset.at.toLowerCase()}` : b.dataset.at; inp.focus(); }));
+      const ir = () => { fecharPop(); refazer(no, inp.value.trim()); };
+      p.querySelector("#popOk").onclick = ir;
+      inp.onkeydown = (e) => { if (e.key === "Enter") ir(); if (e.key === "Escape") fecharPop(); };
+    }
+  );
+}
+
+function popAvisos(no, botao) {
+  const av = avisosDe(no);
+  const corrigiveis = av.filter((a) => a.nivel === "grave");
+  abrirPop(
+    botao,
+    `<b>O revisor apontou</b><ul class="lista-avisos">${av.map((a) => `<li class="${a.nivel}">${esc(a.texto)}</li>`).join("")}</ul>
+     ${corrigiveis.length ? `<button class="principal" id="popOk">Corrigir com o Claude</button>` : `<p class="pop-nota">Isto você confere e completa no editor.</p>`}`,
+    (p) => {
+      const ok = p.querySelector("#popOk");
+      if (ok) ok.onclick = () => { fecharPop(); refazer(no, `Corrija estes problemas e mantenha o resto: ${corrigiveis.map((a) => a.texto).join(" ")}`); };
+    }
+  );
+}
+
 // ---------------------------------------------------------------- quadro (árvore)
 
 const ICONES = {
+  gostei: '<svg viewBox="0 0 24 24"><path d="M7 11v9H4v-9h3zm0 0l4-8c1.6 0 2.6 1.1 2.3 2.7L12.7 9H18a2 2 0 0 1 2 2.3l-1.1 6.4a2.5 2.5 0 0 1-2.5 2.3H7"/></svg>',
   editar: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>',
   refazer: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
   semelhantes: '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><path d="M8.5 12H12m0 0c2 0 2-6 5-6m-5 6c2 0 2 6 5 6m-5-6h5"/><path d="M19 4v4M17 6h4"/></svg>',
@@ -212,23 +342,29 @@ function calcularPosicoes() {
 function htmlNo(n) {
   if (n.tipo === "pedido") {
     const chips = n.estilos?.length ? `<div class="chips">${n.estilos.map((e) => `<span>${esc(MODELO[e]?.nome || e)}</span>`).join("")}</div>` : "";
-    return `<div class="tag">Pedido</div><p>${esc(n.prompt)}</p>${chips}
+    const info = [n.ficha?.nome, FASES[n.fase]?.[0]].filter(Boolean).map((t) => `<span class="info">${esc(t)}</span>`).join("");
+    return `<div class="tag">Pedido</div><p>${esc(n.prompt)}</p>${info ? `<div class="chips">${info}</div>` : ""}${chips}
       <div class="acoes-ped"><button class="btn-t" data-acao="mais">+4 deste pedido</button><button class="btn-t" data-acao="apagar">Apagar</button></div>`;
   }
-  if (n.tipo === "carregando") return `<div class="cartao"><div class="miniatura">Criando…</div></div>`;
+  if (n.tipo === "carregando") return `<div class="cartao"><div class="miniatura"><div class="espera"><b data-inicio="${n.inicio || Date.now()}">Criando…</b><small>costuma levar 1 a 3 min</small></div></div></div>`;
   if (n.tipo === "erro")
     return `<div class="cartao"><div class="miniatura"><div>${esc(n.msg)}<br><button data-acao="repetir">Tentar de novo</button></div></div></div>
       <div class="ferramentas"><button class="apagar" data-acao="apagar" title="Tirar">${ICONES.apagar}</button></div>`;
   const ocupado = ocupados.has(n.id);
+  const av = avisosDe(n);
+  const variacao = n.variacao === "mesmo-design" ? "mesmo design" : n.variacao === "mesma-copy" ? "mesma copy" : "";
   return `<div class="cartao">
-      <div class="miniatura" data-acao="editar">${desenhar(n)}</div>
-      <div class="legenda-no"><b>${esc(MODELO[n.estilo]?.nome || n.estilo)}</b>${n.angulo ? ` · ${esc(n.angulo)}` : ""}</div>
+      <div class="miniatura ${n.voto === 1 ? "aprovado" : n.voto === -1 ? "reprovado" : ""}" data-acao="editar">${desenhar(n)}</div>
+      <div class="legenda-no"><b>${esc(MODELO[n.estilo]?.nome || n.estilo)}</b>${n.angulo ? ` · ${esc(n.angulo)}` : ""}${variacao ? `<span class="var">${variacao}</span>` : ""}${
+        av.length ? `<button class="avisos ${av.some((a) => a.nivel === "grave") ? "grave" : ""}" data-acao="avisos" title="O que o revisor apontou">⚠ ${av.length}</button>` : ""
+      }</div>
     </div>
     <div class="ferramentas">
       <button data-acao="editar" ${ocupado ? "disabled" : ""}>${ICONES.editar}Editar</button>
       <button data-acao="refazer" ${ocupado ? "disabled" : ""}>${ICONES.refazer}Refazer</button>
       <button data-acao="semelhantes" ${ocupado ? "disabled" : ""} title="Mesma ideia, 4 criativos bem diferentes">${ICONES.semelhantes}+4</button>
       <button data-acao="baixar" ${ocupado ? "disabled" : ""}>${ICONES.baixar}Baixar</button>
+      <div class="votos"><button data-acao="gostei" class="${n.voto === 1 ? "on" : ""}" title="Gostei: a fábrica aprende">${ICONES.gostei}</button><button data-acao="nao" class="nao ${n.voto === -1 ? "on" : ""}" title="Não gostei: a fábrica aprende">${ICONES.gostei}</button></div>
       <button class="apagar" data-acao="apagar" title="Apagar este e o que sai dele">${ICONES.apagar}</button>
     </div>`;
 }
@@ -275,7 +411,10 @@ $("#mundo").addEventListener("click", (e) => {
   if (!n) return;
   const a = b.dataset.acao;
   if (a === "editar") abrirEditor(n);
-  else if (a === "refazer") refazer(n);
+  else if (a === "refazer") popRefazer(n, b);
+  else if (a === "avisos") popAvisos(n, b);
+  else if (a === "gostei") votar(n, 1);
+  else if (a === "nao") votar(n, -1);
   else if (a === "semelhantes") semelhantes(n);
   else if (a === "baixar") baixar(n, b);
   else if (a === "apagar") apagar(n);
@@ -285,6 +424,13 @@ $("#mundo").addEventListener("click", (e) => {
     gerar(n.pai, n.repetir);
   }
 });
+
+setInterval(() => {
+  document.querySelectorAll("[data-inicio]").forEach((e) => {
+    const s = Math.floor((Date.now() - Number(e.dataset.inicio)) / 1000);
+    e.textContent = `Criando… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  });
+}, 1000);
 
 // ---------------------------------------------------------------- arrastar e zoom do quadro
 
@@ -364,8 +510,18 @@ const ed = { no: null, formato: "feed", pagina: 0, sel: null, escala: 0.5 };
 const chaveAjuste = () => `${ed.no.estilo === "carrossel" ? "feed" : ed.formato}:${ed.pagina}`;
 const ajustesAtuais = () => ((ed.no.ajustes ||= {})[chaveAjuste()] ||= {});
 
+const textosDe = (no) => Object.fromEntries(
+  (MODELO[no.estilo]?.campos || []).filter((f) => f.tipo !== "imagem" && f.tipo !== "escolha").map((f) => [f.id, String(no.campos?.[f.id] ?? "")])
+);
+
+function mostrarAvisosEditor() {
+  const av = avisosDe(ed.no);
+  $("#edAvisos").hidden = !av.length;
+  $("#edAvisos").innerHTML = `<div class="rot">O revisor apontou</div><ul class="lista-avisos">${av.map((a) => `<li class="${a.nivel}">${esc(a.texto)}</li>`).join("")}</ul>`;
+}
+
 function abrirEditor(no) {
-  Object.assign(ed, { no, formato: "feed", pagina: 0, sel: null });
+  Object.assign(ed, { no, formato: "feed", pagina: 0, sel: null, antes: textosDe(no) });
   $("#editor").hidden = false;
   $("#edTitulo").textContent = MODELO[no.estilo]?.nome || "Editar";
   $("#edLegenda").value = no.legenda || "";
@@ -377,9 +533,14 @@ function abrirEditor(no) {
   montarCampos();
   desenharPalco();
   selecionar(null);
+  mostrarAvisosEditor();
 }
 
 function fecharEditor() {
+  // o que foi corrigido à mão ensina a fábrica (vai como exemplo nos próximos pedidos)
+  const depois = textosDe(ed.no);
+  const mudancas = Object.keys(depois).filter((k) => depois[k] !== ed.antes[k] && ed.antes[k]).map((campo) => ({ campo, antes: ed.antes[campo], depois: depois[campo] }));
+  if (mudancas.length) fetch("/api/aprendizado", { method: "POST", body: JSON.stringify({ tipo: "edicao", id: ed.no.id, estilo: ed.no.estilo, mudancas }) }).catch(() => {});
   $("#editor").hidden = true;
   ed.no = null;
   desenharQuadro();
@@ -387,7 +548,9 @@ function fecharEditor() {
 }
 $("#edFechar").onclick = fecharEditor;
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && ed.no) fecharEditor();
+  if (e.key !== "Escape") return;
+  if (!$("#pop").hidden) return fecharPop();
+  if (ed.no) fecharEditor();
 });
 
 function desenharPalco() {
@@ -525,6 +688,7 @@ $("#edCampos").addEventListener("input", (e) => {
   if (!f || e.target.type === "file") return;
   ed.no.campos[f] = e.target.value;
   redesenharLogo();
+  mostrarAvisosEditor();
   salvar();
 });
 $("#edCampos").addEventListener("change", async (e) => {
@@ -618,6 +782,191 @@ $("#ctxAtualizar").onclick = () => {
   atualizarContexto();
 };
 
+
+// ---------------------------------------------------------------- ficha do que está sendo anunciado
+// Fatos confirmados (o que é, quando, tema, preço...) que vão em todo pedido com aquela ficha.
+
+let fichas = [];
+let fichaAtual = localStorage.getItem("fabrica-ficha") || "";
+let fichaEditando = null;
+
+async function lerFichas() {
+  try { fichas = (await (await fetch("/api/fichas")).json()).fichas || []; } catch {}
+  if (!fichas.some((f) => f.id === fichaAtual)) fichaAtual = "";
+  montarFichas();
+}
+function montarFichas() {
+  $("#fichaSel").innerHTML = `<option value="">Sem ficha</option>${fichas.map((f) => `<option value="${f.id}" ${f.id === fichaAtual ? "selected" : ""}>${esc(f.nome || "Sem nome")}</option>`).join("")}<option value="+">+ Nova ficha…</option>`;
+  $("#fichaEditar").disabled = !fichaAtual;
+}
+$("#fichaSel").onchange = (e) => {
+  if (e.target.value === "+") { e.target.value = fichaAtual; return abrirFicha(null); }
+  fichaAtual = e.target.value;
+  localStorage.setItem("fabrica-ficha", fichaAtual);
+  montarFichas();
+};
+$("#fichaEditar").onclick = () => abrirFicha(fichas.find((f) => f.id === fichaAtual));
+
+function abrirFicha(f) {
+  fichaEditando = f || { id: uid() };
+  document.querySelectorAll("#fichaModal [data-k]").forEach((el) => {
+    el.value = fichaEditando[el.dataset.k] ?? (el.tagName === "SELECT" ? el.options[0].value : "");
+  });
+  $("#fcApagar").hidden = !f;
+  $("#fichaModal").hidden = false;
+  $('#fichaModal [data-k="nome"]').focus();
+}
+async function gravarFichas() {
+  await fetch("/api/fichas", { method: "PUT", body: JSON.stringify({ fichas }) });
+  montarFichas();
+}
+$("#fcFechar").onclick = () => ($("#fichaModal").hidden = true);
+$("#fcSalvar").onclick = async () => {
+  document.querySelectorAll("#fichaModal [data-k]").forEach((el) => (fichaEditando[el.dataset.k] = el.value.trim()));
+  if (!fichaEditando.nome) return $('#fichaModal [data-k="nome"]').focus();
+  fichas = [...fichas.filter((f) => f.id !== fichaEditando.id), fichaEditando];
+  fichaAtual = fichaEditando.id;
+  localStorage.setItem("fabrica-ficha", fichaAtual);
+  await gravarFichas();
+  $("#fichaModal").hidden = true;
+  avisar("Ficha salva. Vai junto nos próximos pedidos.");
+};
+$("#fcApagar").onclick = async () => {
+  const antes = fichas.slice();
+  fichas = fichas.filter((f) => f.id !== fichaEditando.id);
+  fichaAtual = "";
+  await gravarFichas();
+  $("#fichaModal").hidden = true;
+  avisar("Ficha apagada.", 8000, { rotulo: "Desfazer", fazer: async () => { fichas = antes; fichaAtual = fichaEditando.id; await gravarFichas(); } });
+};
+
+// ---------------------------------------------------------------- modelos: lupa e modelos criados na tela
+
+let extras = [];
+async function carregarModelos() {
+  try { extras = (await (await fetch("/api/modelos")).json()).extras || []; } catch {}
+  mostrarExtras(extras);
+}
+function mostrarExtras(lista) {
+  definirExtras(lista);
+  $("#cssExtras").textContent = cssDosExtras(lista);
+  montarEstilos();
+}
+
+function previa(cri, formato, escala) {
+  const alto = formato === "stories" ? 1920 : 1350;
+  return `<div class="previa" style="width:${1080 * escala}px;height:${alto * escala}px"><div style="transform:scale(${escala});transform-origin:0 0">${desenhar(cri, { formato })}</div><span>${formato === "stories" ? "Stories" : "Feed"}</span></div>`;
+}
+const previas = (m) => {
+  const cri = { estilo: m.id, campos: m.exemplo || {}, ajustes: {} };
+  return previa(cri, "feed", 0.26) + (m.id === "carrossel" ? "" : previa(cri, "stories", 0.2));
+};
+
+function verModelo(id) {
+  const m = MODELO[id];
+  if (!m) return;
+  $("#mdNome").textContent = m.nome;
+  $("#mdDesc").textContent = m.descricao;
+  $("#mdPrevias").innerHTML = previas(m);
+  $("#mdCampos").innerHTML = m.campos.map((f) => `<li><b>${esc(f.rotulo)}</b><small>${f.tipo === "imagem" ? "foto que você coloca no editor" : esc(f.dica || "")}</small></li>`).join("");
+  $("#mdAcoes").innerHTML = `${m.extra ? `<button class="btn-t" id="mdApagar">Apagar modelo</button><button class="btn-t" id="mdAjustar">Ajustar com o Claude</button>` : `<small class="md-fabrica">Modelo de fábrica</small>`}<span></span><button class="principal" id="mdUsar">${escolhidos.has(id) ? "Tirar do próximo pedido" : "Usar no próximo pedido"}</button>`;
+  $("#mdUsar").onclick = () => {
+    escolhidos.has(id) ? escolhidos.delete(id) : escolhidos.add(id);
+    montarEstilos();
+    $("#modeloModal").hidden = true;
+  };
+  if (m.extra) {
+    $("#mdApagar").onclick = async () => {
+      const def = extras.find((d) => d.id === id);
+      await fetch("/api/modelos/apagar", { method: "POST", body: JSON.stringify({ id }) });
+      $("#modeloModal").hidden = true;
+      await carregarModelos();
+      desenharQuadro();
+      avisar(`Modelo "${m.nome}" apagado.`, 8000, { rotulo: "Desfazer", fazer: async () => { await fetch("/api/modelos", { method: "POST", body: JSON.stringify({ modelo: def }) }); await carregarModelos(); desenharQuadro(); } });
+    };
+    $("#mdAjustar").onclick = () => {
+      $("#modeloModal").hidden = true;
+      abrirNovoModelo(extras.find((d) => d.id === id));
+    };
+  }
+  $("#modeloModal").hidden = false;
+}
+$("#mdFechar").onclick = () => ($("#modeloModal").hidden = true);
+
+// Novo modelo: quem usa descreve (e pode anexar um print), o Claude desenha, dá para ajustar e salvar
+let rascunho = null;
+function abrirNovoModelo(def = null) {
+  rascunho = def ? { ...def } : null;
+  $("#nmDesc").value = "";
+  $("#nmImg").value = "";
+  $("#nmAjuste").value = "";
+  $("#nmMsg").textContent = "";
+  mostrarPassoModelo();
+  $("#novoModal").hidden = false;
+  if (!def) $("#nmDesc").focus();
+}
+function mostrarPassoModelo() {
+  const tem = !!rascunho;
+  $("#nmPasso1").hidden = tem;
+  $("#nmPasso2").hidden = !tem;
+  $("#nmAjustar").hidden = !tem;
+  $("#nmCriar").textContent = tem ? "Salvar modelo" : "Criar com o Claude";
+  $("#nmTitulo").textContent = tem ? rascunho.nome : "Novo modelo";
+  if (!tem) return;
+  mostrarExtras([...extras.filter((d) => d.id !== rascunho.id), rascunho]);
+  const m = MODELO[rascunho.id];
+  $("#nmPrevias").innerHTML = m ? previas(m) : "";
+  $("#nmDescModelo").textContent = rascunho.descricao;
+  $("#nmCamposModelo").innerHTML = (m?.campos || []).map((f) => `<li><b>${esc(f.rotulo)}</b><small>${esc(f.dica || "")}</small></li>`).join("");
+}
+const lerArquivo = (arq) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(arq); });
+
+async function pedirRascunho(corpo) {
+  const botoes = [$("#nmCriar"), $("#nmAjustar")];
+  botoes.forEach((b) => (b.disabled = true));
+  const inicio = Date.now();
+  const relogio = setInterval(() => { const s = Math.floor((Date.now() - inicio) / 1000); $("#nmMsg").textContent = `O Claude está desenhando… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} (costuma levar 1 a 4 min)`; }, 1000);
+  try {
+    const r = await fetch("/api/modelos/rascunho", { method: "POST", body: JSON.stringify(corpo) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.erro);
+    rascunho = d.modelo;
+    $("#nmMsg").textContent = "";
+    $("#nmAjuste").value = "";
+    mostrarPassoModelo();
+  } catch (e) {
+    $("#nmMsg").textContent = e.message || "Não deu certo. Tente de novo.";
+  }
+  clearInterval(relogio);
+  botoes.forEach((b) => (b.disabled = false));
+}
+
+$("#nmCriar").onclick = async () => {
+  if (!rascunho) {
+    const descricao = $("#nmDesc").value.trim();
+    if (!descricao) return $("#nmDesc").focus();
+    const arq = $("#nmImg").files[0];
+    return pedirRascunho({ descricao, imagem: arq ? await reduzirFoto(arq) : "" });
+  }
+  const r = await fetch("/api/modelos", { method: "POST", body: JSON.stringify({ modelo: rascunho }) });
+  if (!r.ok) return ($("#nmMsg").textContent = (await r.json()).erro);
+  $("#novoModal").hidden = true;
+  await carregarModelos();
+  desenharQuadro();
+  avisar(`Modelo "${rascunho.nome}" salvo. Já aparece nos estilos e o Claude pode usar.`, 6000);
+  rascunho = null;
+};
+$("#nmAjustar").onclick = () => {
+  const ajuste = $("#nmAjuste").value.trim();
+  if (!ajuste) return $("#nmAjuste").focus();
+  pedirRascunho({ atual: rascunho, ajuste });
+};
+$("#nmFechar").onclick = () => {
+  $("#novoModal").hidden = true;
+  rascunho = null;
+  mostrarExtras(extras); // descarta o rascunho que não foi salvo
+};
+
 // ---------------------------------------------------------------- tema claro / escuro
 
 const SOL = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
@@ -684,6 +1033,7 @@ $("#atuSim").onclick = async () => {
 
 (async () => {
   verAtualizacao();
+  await Promise.all([carregarModelos(), lerFichas()]);
   await lerContexto();
   if (!localStorage.getItem(BV)) setTimeout(abrirBoasVindas, 0);
   if (!ctx.texto && !ctx.montando && !ctx.erro) atualizarContexto(); // primeiro uso: monta sozinho
