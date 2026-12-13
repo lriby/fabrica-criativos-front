@@ -9,7 +9,7 @@ Atualizado em 13/12/2026.
 
 ## Próximos passos
 1. Ouvir o Vini: o que usou, o que travou, o que achou dos criativos. Só depois decidir o que construir.
-2. Arquivo de legendas do "Baixar os 👍" usa a data em UTC (depois das 21h sai com o dia seguinte): trocar pela data local.
+2. (feito 13/12) Arquivo de legendas do "Baixar os 👍" agora usa a data local.
 
 ## Perguntas em aberto
 - Nenhuma ideia nova pedida pelo Lucas ou pelo Vini em 13/12/2026.

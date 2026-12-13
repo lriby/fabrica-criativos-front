@@ -226,7 +226,7 @@ async function baixarAprovados() {
       await baixarArquivos(no);
     }
     const txt = lista.map((no) => `${nomeBase(no)}\n${no.legenda || ""}\n`).join("\n");
-    salvarArquivo(new Blob([txt], { type: "text/plain;charset=utf-8" }), `legendas_${new Date().toISOString().slice(0, 10)}.txt`);
+    salvarArquivo(new Blob([txt], { type: "text/plain;charset=utf-8" }), `legendas_${new Date().toLocaleDateString("sv-SE")}.txt`);
     avisar(`Pronto: ${lista.length === 1 ? "1 criativo" : `${lista.length} criativos`} e o arquivo de legendas na pasta Downloads.`, 6000);
   } catch (e) {
     avisar(e.message || "Não consegui gerar as imagens.", 6000);
